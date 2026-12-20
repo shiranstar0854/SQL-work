@@ -1,0 +1,22 @@
+{
+  "framework": null,
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/*.py": {
+      "includeFiles": "{课程/*.json,实验室/*.py,cloud.py}",
+      "maxDuration": 50
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {"key":"Content-Security-Policy","value":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"},
+        {"key":"X-Content-Type-Options","value":"nosniff"},
+        {"key":"Referrer-Policy","value":"no-referrer"},
+        {"key":"Cache-Control","value":"no-store"}
+      ]
+    }
+  ]
+}

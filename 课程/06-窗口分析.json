@@ -1,0 +1,63 @@
+{
+  "id": "06",
+  "name": "窗口分析",
+  "topics": [
+    {
+      "title": "PARTITION BY 分区",
+      "tables": [
+        "orders"
+      ],
+      "question": "明细行旁边显示客户的订单总额。去掉分区后，汇总范围有什么变化？",
+      "sql": "SELECT id, customer_id, amount,\n       SUM(amount) OVER (PARTITION BY customer_id) AS total\nFROM orders ORDER BY customer_id,id;"
+    },
+    {
+      "title": "三种排名与并列",
+      "tables": [
+        "customers"
+      ],
+      "question": "客户余额并列时，比较三种排名函数。下一位客户分别是第几名？",
+      "sql": "SELECT name,balance, ROW_NUMBER() OVER w AS seq,\n       RANK() OVER w AS ranking, DENSE_RANK() OVER w AS dense\nFROM customers WINDOW w AS (ORDER BY balance DESC);"
+    },
+    {
+      "title": "LAG 与 LEAD",
+      "tables": [
+        "orders"
+      ],
+      "question": "按时间对比每位客户前后两笔订单。每组首尾出现了什么？",
+      "sql": "SELECT customer_id, day, amount,\n       LAG(amount) OVER w AS prev, LEAD(amount) OVER w AS next\nFROM orders WINDOW w AS (PARTITION BY customer_id ORDER BY day,id);"
+    },
+    {
+      "title": "累计与滚动范围",
+      "tables": [
+        "orders"
+      ],
+      "question": "将窗口起点从所有历史行改成前一行，比较每笔订单旁的金额。",
+      "sql": "SELECT day, amount, SUM(amount) OVER (\n  ORDER BY day,id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n) AS running FROM orders;"
+    },
+    {
+      "title": "首末值与窗口边界",
+      "tables": [
+        "orders"
+      ],
+      "question": "比较当前窗口末笔金额与全周期末笔金额。",
+      "sql": "SELECT id,amount,\n  LAST_VALUE(amount) OVER (ORDER BY day,id) AS a,\n  LAST_VALUE(amount) OVER (ORDER BY day,id\n    ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS b\nFROM orders;"
+    },
+    {
+      "title": "连续登录区间",
+      "tables": [
+        "events"
+      ],
+      "question": "用户同日多次登录会干扰连续天数。去掉 DISTINCT，检查结果。",
+      "sql": "WITH d AS (SELECT DISTINCT user_id,day FROM events WHERE action='登录'),\ng AS (SELECT *,julianday(day)-ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) AS grp FROM d)\nSELECT user_id,MIN(day),MAX(day),COUNT(*) AS days\nFROM g GROUP BY user_id,grp;"
+    },
+    {
+      "title": "练习 · 订单序号",
+      "tables": [
+        "orders"
+      ],
+      "question": "各客户的订单按 day、id 从早到晚编号。输出 customer_id、id、seq，按客户号、序号升序。",
+      "answer": "SELECT customer_id,id,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY day,id) AS seq FROM orders ORDER BY customer_id,seq",
+      "hint": "明确在哪个字段变化时把序号重置为 1。"
+    }
+  ]
+}

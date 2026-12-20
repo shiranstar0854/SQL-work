@@ -1,0 +1,47 @@
+{
+  "id": "10",
+  "name": "性能优化",
+  "topics": [
+    {
+      "title": "EXPLAIN 查询计划",
+      "tables": [
+        "orders"
+      ],
+      "question": "同一查询增加索引前后，各用了什么访问方式？小样本只比较执行计划。",
+      "sql": "EXPLAIN QUERY PLAN SELECT * FROM orders WHERE amount=500;\nCREATE INDEX idx_amt ON orders(amount);\nEXPLAIN QUERY PLAN SELECT * FROM orders WHERE amount=500;"
+    },
+    {
+      "title": "联合索引与列顺序",
+      "tables": [
+        "orders"
+      ],
+      "question": "按客户和日期建联合索引。只查日期和同时指定客户时，计划有什么区别？",
+      "sql": "CREATE INDEX idx_client_day ON orders(customer_id,day);\nEXPLAIN QUERY PLAN SELECT * FROM orders WHERE day='2026-12-02';\nEXPLAIN QUERY PLAN SELECT * FROM orders WHERE customer_id=1 AND day='2026-12-02';"
+    },
+    {
+      "title": "覆盖索引",
+      "tables": [
+        "customers"
+      ],
+      "question": "将查询列由姓名扩展为整行，比较执行计划里的索引说明。",
+      "sql": "CREATE INDEX ix_city_name ON customers(city,name);\nEXPLAIN QUERY PLAN SELECT name FROM customers WHERE city='杭州';\nEXPLAIN QUERY PLAN SELECT * FROM customers WHERE city='杭州';"
+    },
+    {
+      "title": "范围条件与函数",
+      "tables": [
+        "orders"
+      ],
+      "question": "比较两种筛选 12 月订单的方法。先观察访问计划，再去掉 EXPLAIN QUERY PLAN 比较编号。",
+      "sql": "CREATE INDEX ix_day ON orders(day);\nEXPLAIN QUERY PLAN SELECT id FROM orders WHERE strftime('%Y-%m',day)='2026-12';\nEXPLAIN QUERY PLAN SELECT id FROM orders WHERE day>='2026-12-01' AND day<'2027-01-01';"
+    },
+    {
+      "title": "练习 · 订单检索",
+      "tables": [
+        "orders"
+      ],
+      "question": "在 orders 上建名为 ix_status 的 status 单列索引，再按 id 升序输出已付订单的 id、amount。",
+      "answer": "CREATE INDEX ix_status ON orders(status); SELECT id,amount FROM orders WHERE status='已付' ORDER BY id;",
+      "hint": "先创建索引，再用普通查询验证数据。"
+    }
+  ]
+}

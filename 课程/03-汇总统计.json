@@ -1,0 +1,55 @@
+{
+  "id": "03",
+  "name": "汇总统计",
+  "topics": [
+    {
+      "title": "COUNT 与空值",
+      "tables": [
+        "orders"
+      ],
+      "question": "订单总数、有状态的订单数、不同状态数是否相同？清空一条状态再试。",
+      "sql": "SELECT COUNT(*) AS total, COUNT(status) AS known,\n       COUNT(DISTINCT status) AS kinds\nFROM orders;"
+    },
+    {
+      "title": "SUM、AVG 与极值",
+      "tables": [
+        "orders"
+      ],
+      "question": "运营只统计已付订单。去掉过滤条件，比较客单价和总额的变化。",
+      "sql": "SELECT SUM(amount) AS total, AVG(amount) AS average,\n       MIN(amount) AS smallest, MAX(amount) AS largest\nFROM orders WHERE status = '已付';"
+    },
+    {
+      "title": "GROUP BY 分组粒度",
+      "tables": [
+        "customers"
+      ],
+      "question": "分行需要客户余额汇总。把分组维度从城市换成网点，观察每一行代表谁。",
+      "sql": "SELECT city, COUNT(*) AS n, SUM(balance) AS total\nFROM customers\nGROUP BY city;"
+    },
+    {
+      "title": "HAVING 过滤分组",
+      "tables": [
+        "orders"
+      ],
+      "question": "找出至少有两笔订单的客户。先限定已付订单，再比较哪些客户仍达标。",
+      "sql": "SELECT customer_id, COUNT(*) AS n\nFROM orders\nGROUP BY customer_id\nHAVING COUNT(*) >= 2;"
+    },
+    {
+      "title": "条件聚合与分母",
+      "tables": [
+        "orders"
+      ],
+      "question": "计算订单支付率。若只以状态已知的订单为分母，结果会怎样？",
+      "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN status='已付'\n                        THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct\nFROM orders;"
+    },
+    {
+      "title": "练习 · 客户日结",
+      "tables": [
+        "orders"
+      ],
+      "question": "每位有已付订单的客户输出一行，列为 customer_id、paid_total（已付金额合计），按客户号升序。",
+      "answer": "SELECT customer_id, SUM(amount) AS paid_total FROM orders WHERE status='已付' GROUP BY customer_id ORDER BY customer_id",
+      "hint": "先筛订单状态，再按客户汇总。"
+    }
+  ]
+}

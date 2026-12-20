@@ -1,0 +1,16 @@
+.git
+.vercel
+.env*
+**/*.jsonl
+*.jsonl
+AGENTS.md
+PROGRESS.md
+MISTAKES.md
+ROADMAP.md
+output
+**/__pycache__
+**/*.pyc
+.venv
+venv
+node_modules
+public

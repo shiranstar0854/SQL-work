@@ -1,0 +1,39 @@
+{
+  "id": "09",
+  "name": "事务与并发",
+  "topics": [
+    {
+      "title": "BEGIN 与 ROLLBACK",
+      "tables": [
+        "customers"
+      ],
+      "question": "模拟转账只完成扣款时撤销。把 ROLLBACK 改为 COMMIT，比较本次运行内的余额。",
+      "sql": "BEGIN;\nUPDATE customers SET balance=balance-100 WHERE customer_id=1;\nSELECT balance FROM customers WHERE customer_id=1;\nROLLBACK;\nSELECT balance FROM customers WHERE customer_id=1;"
+    },
+    {
+      "title": "SAVEPOINT 保存点",
+      "tables": [
+        "books"
+      ],
+      "question": "一批登记里只有最后一笔有误。比较回到保存点与整批回滚。",
+      "sql": "BEGIN;\nINSERT INTO books VALUES (8,200);\nSAVEPOINT checked;\nINSERT INTO books VALUES (9,300);\nROLLBACK TO checked;\nCOMMIT;\nSELECT * FROM books;"
+    },
+    {
+      "title": "事务内的可见性",
+      "tables": [
+        "customers"
+      ],
+      "question": "同一连接内，提交前能看到新余额吗？只观察本连接，不据此推断另一个会话。",
+      "sql": "SELECT balance FROM customers WHERE customer_id=2;\nBEGIN;\nUPDATE customers SET balance=balance+100 WHERE customer_id=2;\nSELECT balance FROM customers WHERE customer_id=2;\nCOMMIT;\nSELECT balance FROM customers WHERE customer_id=2;"
+    },
+    {
+      "title": "练习 · 模拟转账",
+      "tables": [
+        "customers"
+      ],
+      "question": "用事务把 1 号客户的 200 元转给 2 号。提交后按客户号升序输出所有 customer_id、balance。",
+      "answer": "BEGIN; UPDATE customers SET balance=balance-200 WHERE customer_id=1; UPDATE customers SET balance=balance+200 WHERE customer_id=2; COMMIT; SELECT customer_id,balance FROM customers ORDER BY customer_id;",
+      "hint": "两次更新应在同一事务内，检查转账前后的余额总和。"
+    }
+  ]
+}

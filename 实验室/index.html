@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SQL 实验室 · 学习首页</title>
+<link rel="stylesheet" href="/app.css"><link rel="icon" href="/mark.svg">
+<script defer src="/app.js"></script>
+</head>
+<body class="at-home">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="time" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2"/></symbol>
+<symbol id="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9h20M2 15h20M10 9v12"/></symbol>
+<symbol id="pen" viewBox="0 0 24 24"><path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1ZM14 5l5 5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="m16 3 5 5-3 1-5 6-1 5-8-8 5-1 6-5ZM8 16l-6 6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+</svg>
+<header>
+ <a class="brand" href="#home" aria-label="SQL 实验室首页"><img src="/mark.svg" alt="">SQL 实验室</a>
+ <a class="home-link" href="#home">学习首页</a>
+ <a id="workspaceLink" hidden>章节实验</a>
+ <button id="menu"><svg><use href="#book"/></svg>目录</button>
+ <div id="path"></div>
+ <span id="engine">连接中</span>
+ <button id="history"><svg><use href="#time"/></svg>学习记录</button>
+</header>
+<main id="home">
+ <p id="loading" role="status">正在读取课程和学习进度…</p>
+ <div id="overview" hidden>
+  <div class="summary">
+   <section class="resume">
+    <div id="locationLabel"></div>
+    <h1 id="resumeTitle"></h1>
+    <div id="stageInfo"></div>
+    <a id="resume">继续学习<svg><use href="#arrow"/></svg></a>
+   </section>
+   <section class="card stats">
+    <div class="row"><h2>学习进度</h2><button id="evidence">查看依据<svg><use href="#chev"/></svg></button></div>
+    <div id="recordCount"></div>
+    <progress id="recordMeter" aria-label="有学习记录的主题"></progress>
+    <div id="states"></div>
+   </section>
+  </div>
+  <div class="row tree-head">
+   <h2>知识树</h2><small id="catalogSize"></small>
+   <label class="find"><svg><use href="#lens"/></svg><input type="search" id="treeSearch" placeholder="搜索章节或知识点" aria-label="搜索知识树"></label>
+  </div>
+  <div class="card tree">
+   <div id="branchList" aria-label="选择章节"></div>
+   <section id="branch" aria-live="polite"></section>
+  </div>
+ </div>
+</main>
+<aside id="side">
+ <div class="sidehead">
+  <div class="row"><h2>学习目录</h2><small>12 章</small><button id="hideMenu" aria-label="关闭目录">×</button></div>
+  <label class="find"><svg><use href="#lens"/></svg><input type="search" id="search" placeholder="搜索章节或 SQL 关键字" aria-label="搜索章节"></label>
+ </div>
+ <nav id="chapters" aria-label="章节与学习主题"></nav>
+ <div class="progress"><div class="row"><span>已记录进度</span><b id="total"></b></div><progress id="meter" value="0" max="73"></progress></div>
+</aside>
+<div id="shade" hidden></div>
+<main id="work">
+ <div class="content">
+  <section class="intro">
+   <div class="row titlebar"><span id="badge"></span><h1 id="title">正在打开课程</h1>
+   <button id="tutorToggle" hidden aria-pressed="false">DeepSeek 探究</button>
+   <a id="classic" hidden target="_blank" rel="noopener">原版实验 ↗</a>
+   <div class="pager"><button id="prev" aria-label="上一项" title="上一项"><svg><use href="#chev"/></svg></button><button id="next">下一项<svg><use href="#arrow"/></svg></button></div></div>
+   <p id="question"></p>
+   <button id="tip" hidden>查看提示</button><p id="hint" hidden></p>
+   <section id="tutorPanel" class="card" aria-label="DeepSeek 探究" hidden>
+    <div class="row tutor-head">
+     <h2><svg><use href="#book"/></svg>DeepSeek 私教</h2>
+     <small id="tutorModel"></small>
+    </div>
+    <div id="dialogue" role="log" aria-label="本节对话"></div>
+    <div id="tutorStatus" role="status"></div>
+    <div class="row compose">
+     <textarea id="reply" aria-label="我的回答或问题" rows="2" maxlength="1200" placeholder="写下猜想、回答或疑问，也可以指定想练的业务场景…"></textarea>
+     <button id="sendReply" class="primary">发送<svg><use href="#arrow"/></svg></button>
+    </div>
+    <div class="row tutor-actions">
+     <button id="newQuestion">出一道题</button>
+     <button id="reviewRun" disabled>点评本次运行</button>
+     <small>动态题与对话仅保留在本页，不计入原题判分。</small>
+    </div>
+    <details><summary>发送范围与费用</summary>
+     只在出题、发送或点评时调用 DeepSeek，按 API 用量计费。发送本节主题、表结构、每表前 8 行模拟数据、当前输入及近期对话。发送和点评还会附当前 SQL、部分运行结果或报错。请勿输入真实客户资料。密钥仅用于鉴权。
+    </details>
+   </section>
+  </section>
+  <div class="workspace">
+   <section class="card sql">
+    <div class="row head"><h2><svg><use href="#code"/></svg>SQL 编辑器</h2><span id="draft"></span><button id="reset"><svg><use href="#time"/></svg>还原 SQL</button></div>
+    <div class="editor"><pre id="lines" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre><textarea id="sql" aria-label="SQL 编辑器" spellcheck="false" autocapitalize="off" wrap="off" maxlength="6000" placeholder="在这里独立编写 SQL…"></textarea></div>
+    <div class="row runbar"><small>Ctrl + Enter 运行</small><button id="run" class="primary" disabled><svg><use href="#play"/></svg><span id="action">运行 SQL</span></button></div>
+   </section>
+   <section class="card input">
+    <div class="row head"><h2><svg><use href="#grid"/></svg>模拟数据</h2><button id="edit"><svg><use href="#pen"/></svg>编辑数据</button></div>
+    <div class="tabs" id="tables"></div><div id="source" class="scroll"></div>
+    <div class="row sourcefoot"><small id="dataSize"></small><button id="restoreData" hidden>还原数据</button></div>
+   </section>
+  </div>
+  <section class="card output">
+   <div class="row head"><h2><svg><use href="#grid"/></svg>运行结果</h2><small id="rowcount"></small>
+    <button id="pinResult" disabled><svg><use href="#pin"/></svg>固定对照</button>
+    <button id="record" disabled><svg><use href="#check"/></svg>记录进度</button>
+   </div>
+   <div id="feedback" role="status" hidden></div>
+   <div id="compare"><div id="pinned" hidden></div><div id="results" aria-live="polite"></div></div>
+  </section>
+  <div class="row footer"><span>每次运行都会重新载入模拟数据，多条语句请用分号分隔。</span><span id="local"></span></div>
+ </div>
+</main>
+<dialog id="modal">
+ <div class="row head"><h2 id="modalTitle"></h2><button id="close" aria-label="关闭">×</button></div>
+ <div id="body"></div>
+</dialog>
+</body></html>

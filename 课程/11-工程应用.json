@@ -1,0 +1,39 @@
+{
+  "id": "11",
+  "name": "工程应用",
+  "topics": [
+    {
+      "title": "视图与报表复用",
+      "tables": [
+        "orders"
+      ],
+      "question": "报表只需要已付订单。创建视图后再修改一笔状态，比较视图前后内容。",
+      "sql": "CREATE VIEW paid AS SELECT id,amount FROM orders WHERE status='已付';\nSELECT * FROM paid;\nUPDATE orders SET status='取消' WHERE id=101;\nSELECT * FROM paid;"
+    },
+    {
+      "title": "脱敏与最小展示",
+      "tables": [
+        "customers"
+      ],
+      "question": "对外名单只显示姓氏和城市。看原表是否仍保留全名。这里仅练习展示，不涉及权限隔离。",
+      "sql": "CREATE VIEW public_list AS\nSELECT substr(name,1,1)||'＊' AS 姓氏,city AS 城市 FROM customers;\nSELECT * FROM public_list;\nSELECT name,city FROM customers;"
+    },
+    {
+      "title": "触发器与变更记录",
+      "tables": [
+        "orders"
+      ],
+      "question": "记录订单状态的旧值与新值。再更新一笔，检查日志。",
+      "sql": "CREATE TABLE audit(order_id INTEGER, previous TEXT, current TEXT);\nCREATE TRIGGER log_status AFTER UPDATE OF status ON orders\nBEGIN\n INSERT INTO audit VALUES(NEW.id, OLD.status, NEW.status);\nEND;\nUPDATE orders SET status='已付' WHERE id=103;\nSELECT * FROM audit;"
+    },
+    {
+      "title": "练习 · 报表视图",
+      "tables": [
+        "customers"
+      ],
+      "question": "创建视图 client_city，只含 customer_id、city 两列。查询视图，按客户号升序输出全部记录。",
+      "answer": "CREATE VIEW client_city AS SELECT customer_id,city FROM customers; SELECT * FROM client_city ORDER BY customer_id;",
+      "hint": "先确定视图中需要保留的列，最终查询从视图读取。"
+    }
+  ]
+}

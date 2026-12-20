@@ -1,0 +1,67 @@
+{
+  "id": "05",
+  "name": "集合与子查询",
+  "topics": [
+    {
+      "title": "UNION 与 UNION ALL",
+      "tables": [
+        "bank",
+        "books"
+      ],
+      "question": "合并两边的流水编号，数一数重复出现的编号。再同时带上金额比较。",
+      "sql": "SELECT id FROM bank UNION ALL SELECT id FROM books;\nSELECT id FROM bank UNION SELECT id FROM books;"
+    },
+    {
+      "title": "INTERSECT 与 EXCEPT",
+      "tables": [
+        "bank",
+        "books"
+      ],
+      "question": "哪些编号两边都有？哪些只在银行流水里？交换两表的顺序再看。",
+      "sql": "SELECT id FROM bank INTERSECT SELECT id FROM books;\nSELECT id FROM bank EXCEPT SELECT id FROM books;"
+    },
+    {
+      "title": "标量与相关子查询",
+      "tables": [
+        "orders"
+      ],
+      "question": "查找高于平均金额的订单。对比全平台均值和客户自己的均值。",
+      "sql": "SELECT * FROM orders WHERE amount > (SELECT AVG(amount) FROM orders);\nSELECT * FROM orders o WHERE amount >\n  (SELECT AVG(amount) FROM orders WHERE customer_id=o.customer_id);"
+    },
+    {
+      "title": "IN 与 EXISTS",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "找出付过款的客户。即使同一人付了两笔，名单会重复吗？",
+      "sql": "SELECT name FROM customers WHERE customer_id IN\n  (SELECT customer_id FROM orders WHERE status='已付');\nSELECT name FROM customers c WHERE EXISTS\n  (SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id AND o.status='已付');"
+    },
+    {
+      "title": "派生表与 CTE",
+      "tables": [
+        "orders"
+      ],
+      "question": "先合计每位客户的订单，再算客户平均总额。与直接算订单平均金额对照。",
+      "sql": "WITH totals AS (\n  SELECT customer_id, SUM(amount) AS total\n  FROM orders GROUP BY customer_id\n)\nSELECT AVG(total) FROM totals;\nSELECT AVG(total) FROM\n  (SELECT SUM(amount) AS total FROM orders GROUP BY customer_id);"
+    },
+    {
+      "title": "递归 CTE 组织树",
+      "tables": [
+        "staff"
+      ],
+      "question": "从总部逐层展开部门。改为从 id 为 2 的部门开始遍历。",
+      "sql": "WITH RECURSIVE tree(id,name,depth) AS (\n  SELECT id,name,0 FROM staff WHERE parent_id IS NULL\n  UNION ALL\n  SELECT s.id,s.name,t.depth+1 FROM staff s JOIN tree t ON s.parent_id=t.id\n  WHERE t.depth < 10\n)\nSELECT * FROM tree ORDER BY depth,id;"
+    },
+    {
+      "title": "练习 · 总账缺口",
+      "tables": [
+        "books",
+        "bank"
+      ],
+      "question": "找出仅在总账 books 中出现的编号，只输出 id，按升序排列。",
+      "answer": "SELECT id FROM books EXCEPT SELECT id FROM bank ORDER BY id",
+      "hint": "差集两侧的顺序会影响结果。"
+    }
+  ]
+}

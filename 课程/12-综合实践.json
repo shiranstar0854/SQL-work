@@ -1,0 +1,48 @@
+{
+  "id": "12",
+  "name": "综合实践",
+  "topics": [
+    {
+      "title": "银行 · 流水对账",
+      "tables": [
+        "bank",
+        "books"
+      ],
+      "question": "按编号核对银行和总账，先区分缺失与金额不符，再试着只保留异常记录。",
+      "sql": "SELECT COALESCE(b.id,g.id) AS id,b.amount,g.amount,\n CASE WHEN b.id IS NULL THEN '银行缺失'\n      WHEN g.id IS NULL THEN '总账缺失'\n      WHEN b.amount<>g.amount THEN '金额不符'\n      ELSE '一致' END AS result\nFROM bank b FULL JOIN books g ON b.id=g.id;"
+    },
+    {
+      "title": "国企 · 预算执行",
+      "tables": [
+        "budgets"
+      ],
+      "question": "按部门计算预算执行率。预算为零时，怎样避免误报为已执行 0%？",
+      "sql": "SELECT dept,quota,spent,\n ROUND(100.0*spent/NULLIF(quota,0),1) AS pct\nFROM budgets ORDER BY pct DESC;"
+    },
+    {
+      "title": "会计 · 试算平衡",
+      "tables": [
+        "ledger"
+      ],
+      "question": "按凭证分别检查借贷差额。若合计为零，能否保证每张凭证都平衡？",
+      "sql": "SELECT voucher,\n SUM(CASE WHEN side='借' THEN amount ELSE -amount END) AS diff\nFROM ledger GROUP BY voucher;"
+    },
+    {
+      "title": "互联网 · 次日留存",
+      "tables": [
+        "events"
+      ],
+      "question": "以首次登录日为队列，计算次日回访人数。重复登录会被算两次吗？",
+      "sql": "WITH logins AS (SELECT DISTINCT user_id,day FROM events WHERE action='登录'),\nfirst_login AS (SELECT user_id,MIN(day) AS first_day FROM logins GROUP BY user_id)\nSELECT f.first_day, COUNT(*) AS users, COUNT(l.user_id) AS retained\nFROM first_login f LEFT JOIN logins l\n ON f.user_id=l.user_id AND l.day=date(f.first_day,'+1 day')\nGROUP BY f.first_day;"
+    },
+    {
+      "title": "练习 · 预算预警",
+      "tables": [
+        "budgets"
+      ],
+      "question": "找出所有实际支出超过预算的部门，含零预算部门。输出 dept、overrun（超出金额），按超出金额降序，平局按 dept 升序。",
+      "answer": "SELECT dept,spent-quota AS overrun FROM budgets WHERE spent>quota ORDER BY overrun DESC,dept",
+      "hint": "直接比较支出和预算，避免除以零。"
+    }
+  ]
+}

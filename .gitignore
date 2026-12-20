@@ -1,0 +1,33 @@
+# 环境变量和密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Node.js
+node_modules/
+
+# 日志文件
+*.log
+
+# IDE 配置
+.idea/
+.vscode/
+
+# 仅供本地教学，禁止发布个人记录
+/AGENTS.md
+/MISTAKES.md
+/PROGRESS.md
+/ROADMAP.md
+*.jsonl
+/output/
+/.vercel/
+/public/
+*.pyc

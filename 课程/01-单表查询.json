@@ -1,0 +1,87 @@
+{
+  "id": "01",
+  "name": "单表查询",
+  "topics": [
+    {
+      "title": "SELECT 选择列",
+      "tables": [
+        "customers"
+      ],
+      "question": "银行核对同名客户。只保留姓名后还能区分两位陈晨吗？再加回客户号对照。",
+      "sql": "SELECT customer_id, name\nFROM customers;"
+    },
+    {
+      "title": "AS 列别名",
+      "tables": [
+        "invoices"
+      ],
+      "question": "财务部要中文表头。比较三次查询，报表运行后，原系统还能用英文列名读取数据吗？",
+      "sql": "SELECT vendor, amount FROM invoices;\n\nSELECT vendor AS \"供应商\", amount AS \"采购金额\"\nFROM invoices;\n\nSELECT vendor, amount FROM invoices;"
+    },
+    {
+      "title": "WHERE 条件筛选",
+      "tables": [
+        "customers"
+      ],
+      "question": "银行要核对余额达到 12800 元的客户。把 >= 改为 >，哪些记录刚好落在边界上？",
+      "sql": "SELECT customer_id, name, balance\nFROM customers\nWHERE balance >= 12800;"
+    },
+    {
+      "title": "AND、OR 与括号",
+      "tables": [
+        "customers"
+      ],
+      "question": "要找杭州或南京且余额过万的客户。去掉括号后，哪位客户会被额外选中？",
+      "sql": "SELECT name, city, balance\nFROM customers\nWHERE (city = '杭州' OR city = '南京')\n  AND balance > 10000;"
+    },
+    {
+      "title": "IN 与 BETWEEN",
+      "tables": [
+        "orders"
+      ],
+      "question": "核对两个客户的指定金额区间。把上限调到 500，检查边界金额是否在内。",
+      "sql": "SELECT id, customer_id, amount FROM orders\nWHERE customer_id IN (1, 2)\n  AND amount BETWEEN 100 AND 900;"
+    },
+    {
+      "title": "LIKE 模式匹配",
+      "tables": [
+        "customers"
+      ],
+      "question": "运营人员查找城字开头的网点。把模式换成两个下划线加支行，会匹配哪些名称？",
+      "sql": "SELECT name, branch FROM customers\nWHERE branch LIKE '城%';"
+    },
+    {
+      "title": "NULL 与三值逻辑",
+      "tables": [
+        "orders"
+      ],
+      "question": "订单状态缺失时，下面两种筛法分别返回什么？再试试 status <> '已付'。",
+      "sql": "SELECT * FROM orders WHERE status = NULL;\nSELECT * FROM orders WHERE status IS NULL;"
+    },
+    {
+      "title": "DISTINCT 去重",
+      "tables": [
+        "customers"
+      ],
+      "question": "一座城市有多个网点。查询城市后再增加 branch 列，观察去重的单位。",
+      "sql": "SELECT city FROM customers;\nSELECT DISTINCT city FROM customers;"
+    },
+    {
+      "title": "ORDER BY 与分页",
+      "tables": [
+        "customers"
+      ],
+      "question": "按余额从高到低提取前 3 名。把 OFFSET 改为 3，观察余额相同时如何稳定分页。",
+      "sql": "SELECT customer_id, name, balance\nFROM customers\nORDER BY balance DESC, customer_id\nLIMIT 3 OFFSET 0;"
+    },
+    {
+      "title": "练习 · 网点名单",
+      "tables": [
+        "customers"
+      ],
+      "question": "列出杭州客户的客户号和余额，列名为「编号」「余额」，按余额降序，同额按客户号升序。",
+      "answer": "SELECT customer_id AS 编号, balance AS 余额 FROM customers WHERE city='杭州' ORDER BY balance DESC, customer_id",
+      "hint": "先核对城市条件和列的顺序，再处理同额时的第二排序键。"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "08",
+  "name": "数据写入",
+  "topics": [
+    {
+      "title": "INSERT 批量写入",
+      "tables": [
+        "invoices"
+      ],
+      "question": "给本次发票副本补录两张发票，调整一笔金额后重新运行。",
+      "sql": "INSERT INTO invoices(vendor,amount)\nVALUES ('远山纸业',960),('启辰运输',2800);\nSELECT * FROM invoices;"
+    },
+    {
+      "title": "UPDATE 条件更新",
+      "tables": [
+        "orders"
+      ],
+      "question": "模拟补登记待付订单。比较修改前后，检查空状态是否也被改动。",
+      "sql": "SELECT id,status FROM orders;\nUPDATE orders SET status='已付' WHERE status='待付';\nSELECT id,status FROM orders;"
+    },
+    {
+      "title": "DELETE 核对范围",
+      "tables": [
+        "orders"
+      ],
+      "question": "在临时副本中清理取消单。先核对候选行，最后检查剩余记录。",
+      "sql": "SELECT * FROM orders WHERE status='取消';\nDELETE FROM orders WHERE status='取消';\nSELECT * FROM orders;"
+    },
+    {
+      "title": "UPSERT 与幂等",
+      "tables": [
+        "books"
+      ],
+      "question": "在同一次运行中重复同一条补录语句，比较覆盖金额和累加金额的差异。",
+      "sql": "INSERT INTO books(id,amount) VALUES (1,120)\nON CONFLICT(id) DO UPDATE SET amount=excluded.amount;\nSELECT * FROM books;"
+    },
+    {
+      "title": "练习 · 订单冲正",
+      "tables": [
+        "orders"
+      ],
+      "question": "将 101 号订单状态改成「已退款」，再按 id 升序列出所有订单的 id、status。",
+      "answer": "UPDATE orders SET status='已退款' WHERE id=101; SELECT id,status FROM orders ORDER BY id;",
+      "hint": "先用订单号确定修改范围。最后一条查询需包含全部订单。"
+    }
+  ]
+}

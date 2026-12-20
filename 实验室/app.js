@@ -1,0 +1,413 @@
+"use strict";
+const $ = id => document.getElementById(id);
+function el(tag,text,cls) {
+  const n=document.createElement(tag);
+  if (text!==undefined) n.textContent=text;
+  if (cls) n.className=cls;
+  return n;
+}
+function button(text,fn,cls) {
+  const b=el("button",text,cls);
+  b.type="button";
+  b.onclick=fn;
+  return b;
+}
+function icon(id) {
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const use=document.createElementNS(svg.namespaceURI,"use");
+  use.setAttribute("href","#"+id);
+  svg.append(use);
+  svg.setAttribute("aria-hidden","true");
+  return svg;
+}
+async function api(path,payload) {
+  const res=await fetch("/api/"+path,payload?{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+  }:{});
+  const value=await res.json();
+  if(!res.ok) throw Error(value.error||"请检查本机服务。");
+  return value;
+}
+const store={
+  get(k){try{return JSON.parse(localStorage.getItem("sql-course:"+k))}catch{return null}},
+  set(k,v){try{localStorage.setItem("sql-course:"+k,JSON.stringify(v))}catch{$("local").textContent="浏览器未允许保存草稿"}}
+};
+let chapters,topics,tables,records,current,source,changes={},busy=false,output,pinned;
+let tutor,originals,online=false;
+const expanded=new Set();
+let assessments={},guided={};
+const recorded=key=>Boolean(records[key]||guided[key]||assessments[key]);
+function stateOf(key) {
+  return assessments[key]?.state || (records[key]?.passed ? "待验证" : recorded(key) ? "探索中" : "未学习");
+}
+const baseSQL=()=>tutor?.active?"":current.sql||"";
+function navigation(reveal=false) {
+  const search=$("search").value.trim().toLowerCase();
+  const nav=$("chapters");
+  const old=nav.scrollTop;
+  nav.replaceChildren();
+  for(const ch of chapters) {
+    const label=ch.id+" "+ch.name;
+    const match=label.toLowerCase().includes(search);
+    const list=ch.topics.filter(t=>match||(t.key+" "+t.title+" "+(t.sql||"")+" "+t.question).toLowerCase().includes(search));
+    if(!list.length) continue;
+    const open=search!==""||expanded.has(ch.id);
+    const toggle=button("",()=>{
+      if(search) {
+        $("search").value="";
+        expanded.add(ch.id);
+      } else if(open) expanded.delete(ch.id);
+      else expanded.add(ch.id);
+      navigation();
+    },"chapter");
+    toggle.classList.toggle("active",current.key.startsWith(ch.id+"."));
+    toggle.setAttribute("aria-expanded",open);
+    toggle.append(el("b",ch.id),ch.name,icon("chev"));
+    nav.append(toggle);
+    if (!open) continue;
+    const group=el("div",undefined,"items");
+    for(const t of list) {
+      const b=button(t.title,()=>go(t.key),"topic");
+      b.dataset.key=t.key;
+      if(t===current) { b.classList.add("current");b.setAttribute("aria-current","page"); }
+      if(recorded(t.key)) {b.append(icon("check"));b.title="已记录 · "+stateOf(t.key);}
+      group.append(b);
+    }
+    nav.append(group);
+  }
+  if(!nav.children.length) nav.append(el("small","没有匹配的主题。","center"));
+  nav.scrollTop=old;
+  if(reveal) nav.querySelector(".current")?.scrollIntoView({block:"nearest"});
+  const count=topics.filter(t=>recorded(t.key)).length;
+  $("total").textContent=count+" / "+topics.length;
+  $("meter").max=topics.length;
+  $("meter").value=count;
+}
+function menu(show) {
+  $("side").classList.toggle("open",show);
+  $("shade").hidden=!show;
+}
+function go(key) {
+  if(busy) return;
+  const t=topics.find(t=>t.key===key);
+  $("modal").close();
+  menu(false);
+  if(!t) return typeof showHome==="function"?showHome():go(topics[0].key);
+  document.body.classList.remove("at-home");
+  $("search").value="";
+  const ch=chapters.find(c=>c.topics.includes(t));
+  if (current && current.key.slice(0,2)!==ch.id) expanded.delete(current.key.slice(0,2));
+  expanded.add(ch.id);
+  if(t===current) {
+    document.title=t.title+" · SQL 实验室";
+    return navigation(true);
+  }
+  current=t;
+  $("badge").textContent=t.key;
+  $("title").textContent=t.title;
+  $("path").replaceChildren("课程目录",icon("chev"),ch.id+" "+ch.name);
+  $("classic").href="/guided/"+Number(t.key.slice(-2))+"/";
+  $("classic").hidden=!t.key.startsWith("01.") || !originals.includes($("classic").pathname);
+  $("prev").disabled=t===topics[0];
+  $("next").disabled=t===topics.at(-1);
+  $("next").title=topics[topics.indexOf(t)+1]?.title||"已到最后一项";
+  document.title=t.title+" · SQL 实验室";
+  history.replaceState(null,"","#"+t.key);
+  store.set("where",t.key);
+  navigation(true);
+  openEditor();
+  window.scrollTo(0,0);
+}
+function openEditor(){
+  const t=current, dynamic=!!tutor?.active;
+  const draft=dynamic?tutor.open(t.key):store.get(t.key);
+  changes=draft?.changes||{};
+  source=t.tables[0];
+  pinned=null;
+  $("question").hidden=dynamic;
+  $("question").textContent=dynamic?"":t.question;
+  $("action").textContent=t.practice&&!dynamic?"运行并验证":"运行 SQL";
+  $("tip").hidden=dynamic||!t.practice;
+  $("tip").textContent="查看提示";
+  $("hint").hidden=true;
+  $("hint").textContent=dynamic?"":t.hint||"";
+  $("record").hidden=dynamic;
+  $("sql").value=draft?.sql??(dynamic?"":records[t.key]?.sql??baseSQL());
+  $("sql").scrollTop=$("sql").scrollLeft=0;
+  drawSource();
+  refresh();
+}
+function remember(){
+  if(tutor?.active){
+    tutor.remember($("sql").value,changes);
+    $("draft").textContent="探究草稿";
+    return;
+  }
+  store.set(current.key,{sql:$("sql").value,changes});
+  $("draft").textContent=$("sql").value!==baseSQL()?"本机草稿":"";
+}
+function highlight() {
+  const sql=$("sql").value;
+  const tokens=/(--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\b(?:select|from|as|distinct|where|between|and|or|is|not|null|in|exists|like|order|by|desc|asc|limit|offset|group|having|case|when|then|else|end|on|join|inner|right|left|full|cross|union|all|intersect|except|with|recursive|window|over|partition|rows|preceding|following|current|row|unbounded|insert|into|values|update|set|delete|create|table|view|trigger|index|alter|rename|column|begin|commit|rollback|to|savepoint|explain|query|plan|primary|key|references|unique|check|default|count|sum|avg|max|min|cast)\b|\b\d+(?:\.\d+)?\b)/ig;
+  const fragment=document.createDocumentFragment();
+  sql.split(tokens).forEach((part,i)=>{
+    if(i%2===0) fragment.append(part);
+    else fragment.append(el("span",part,/^[-/]/.test(part)?"comment":/^['"]/.test(part)?"str":/^\d/.test(part)?"num":"kw"));
+  });
+  $("paint").replaceChildren(fragment,"\n");
+  $("lines").textContent=sql.split("\n").map((_,i)=>i+1).join("\n")+"\n";
+  align();
+}
+function align(){
+  $("lines").scrollTop=$("paint").scrollTop=$("sql").scrollTop;
+  $("paint").scrollLeft=$("sql").scrollLeft;
+}
+function dataTable(fields, rows) {
+  const table=el("table");
+  const head=table.createTHead().insertRow();
+  fields.forEach(f=>head.append(el("th",f)));
+  const body=table.createTBody();
+  for(const row of rows) {
+    const tr=body.insertRow();
+    row.forEach(v=>tr.append(el("td",v??"NULL",v===null?"null":"")));
+  }
+  return table;
+}
+function drawSource(){
+  $("tables").replaceChildren();
+  for(const name of current.tables) {
+    const b=button(name,()=>{source=name;drawSource();},name===source?"active":"");
+    b.title=tables[name].label;
+    $("tables").append(b);
+  }
+  const spec=tables[source], rows=changes[source]||spec.rows;
+  $("source").replaceChildren(dataTable(spec.fields,rows));
+  $("dataSize").textContent=spec.label+" · "+rows.length+" 行 · "+spec.fields.length+" 列";
+  $("restoreData").hidden=!Object.keys(changes).length;
+}
+function status(text,ok=false) {
+  $("feedback").hidden=!text;
+  $("feedback").textContent=text||"";
+  $("feedback").classList.toggle("ok",ok);
+}
+function controls(){
+  $("tutorToggle").disabled=busy;
+  if(tutor?.active) tutor.update();
+  for(const id of ["run","edit","reset","restoreData","history"]) $(id).disabled=busy;
+  $("sql").readOnly=busy;
+  $("pinResult").disabled=busy || !output;
+  $("record").disabled=busy || !output || output.passed===false;
+}
+function refresh(){
+  output=null;
+  remember();
+  highlight();
+  status();
+  drawOutput();
+  controls();
+}
+function drawOutput(){
+  $("pinned").hidden=!pinned;
+  $("compare").classList.toggle("split",!!pinned);
+  $("results").replaceChildren();
+  $("pinned").replaceChildren();
+  $("rowcount").textContent="";
+  if(pinned){
+    const bar=el("div","对照 A","caption");
+    bar.append(button("取消固定",()=>{pinned=null;drawOutput();}));
+    $("pinned").append(bar,el("pre",pinned.sql,"outsql"));
+    renderResults($("pinned"),pinned.results);
+  }
+  if(!output){
+    const blank=el("div",undefined,"empty");
+    blank.append(icon("code"),busy?"正在运行…":"运行查询后，在这里查看结果");
+    $("results").append(blank);
+    return;
+  }
+  if(pinned) $("results").append(el("div","本次 B","caption"));
+  const last=output.results.at(-1);
+  $("rowcount").textContent=output.results.length>1?output.results.length+" 组结果":last.rows?last.rows.length+" 行 · "+last.columns.length+" 列":"执行完成";
+  renderResults($("results"),output.results);
+}
+function renderResults(box,results){
+  for(const r of results){
+    if(results.length>1) box.append(el("div","语句 "+r.number+(r.rows?"　·　"+r.rows.length+" 行":""),"caption"));
+    if(r.rows) {
+      const wrap=el("div",undefined,"scroll");
+      wrap.append(dataTable(r.columns,r.rows));
+      if(!r.rows.length) wrap.append(el("small","0 行","center"));
+      box.append(wrap);
+    }else box.append(el("div",r.changed===null?"执行完成。":"影响 "+r.changed+" 行。","center"));
+  }
+}
+async function execute(save=false,note="") {
+  if(!current||busy) return;
+  if(save&&tutor?.active) return;
+  const sql=$("sql").value.trim();
+  if(!sql) return status("请先在编辑器中写一条 SQL。");
+  busy=true;
+  if(!save) output=null;
+  controls();status();drawOutput();
+  try{
+    const data=await api(tutor?.active?"explore":save&&!online?"save":"run",
+      {key:current.key,sql,changes,note:online?"":note});
+    output={...data,sql};
+    if(save){
+      if(online){
+        if(data.passed===false) return status(data.feedback);
+        data.entry={key:current.key,title:current.title,sql,note,date:new Date().toISOString(),
+          edited:!!Object.keys(changes).length,passed:data.passed??null};
+        try{
+          localStorage.setItem("sql-course:history",JSON.stringify({...records,[current.key]:data.entry}));
+        }catch{
+          return status("浏览器未能保存记录，请检查存储权限和剩余空间。");
+        }
+      }
+      records[current.key]=data.entry;
+      navigation();
+      status("已记录本次 SQL 与笔记，可在「学习记录」回看。",true);
+    }else status(data.feedback,data.passed);
+  }catch(e){
+    const msg=e.message;
+    const clue=/no such column/.test(msg)?"检查原始列名和别名的使用位置。":
+      /no such table/.test(msg)?"查看本节模拟数据中的表名。":
+      /authorized|prohibited/.test(msg)?"仅支持当前内存库内的操作。":
+      /interrupted/.test(msg)?"请缩小查询范围或检查递归终止条件。":"";
+    status(msg+(clue?"　"+clue:""));
+  }finally{
+    busy=false;drawOutput();controls();
+    if(location.hash!=="#"+current.key) return go(location.hash.slice(1));
+    if(window.innerWidth<761) document.querySelector(".output").scrollIntoView({block:"start"});
+  }
+}
+function dialog(title){
+  $("modalTitle").textContent=title;
+  $("body").replaceChildren();
+  $("modal").showModal();
+  return $("body");
+}
+function editSource(){
+  const spec=tables[source];
+  const body=dialog("编辑 "+source+" · "+spec.label);
+  const wrap=el("div",undefined,"scroll");
+  const table=dataTable(spec.fields,[]);
+  const rows=table.tBodies[0];
+  function add(values) {
+    if(rows.rows.length>=40) return;
+    const r=rows.insertRow();
+    spec.fields.forEach((field,i)=>{
+      const input=el("input");
+      input.value=values[i]===null?"NULL":values[i]??"";
+      input.maxLength=100;
+      input.setAttribute("aria-label",field);
+      r.insertCell().append(input);
+    });
+    r.insertCell().append(button("移除",()=>{if(rows.rows.length>1)r.remove();}));
+  }
+  (changes[source]||spec.rows).forEach(add);
+  wrap.append(table);
+  const tools=el("div",undefined,"row"),message=el("p");
+  tools.append(button("＋ 添加一行",()=>{add([]);wrap.scrollTop=wrap.scrollHeight;}),button("应用数据",()=>{
+    try{
+      const values=Array.from(rows.rows,r=>Array.from(r.querySelectorAll("input"),(x,i)=>{
+        const v=x.value.trim();
+        if(v==="NULL")return null;
+        if(!spec.numeric[i])return v;
+        if(!v||!Number.isFinite(Number(v))) throw Error(spec.fields[i]+" 需要数字或 NULL");
+        return Number(v);
+      }));
+      changes[source]=values;
+      $("modal").close();drawSource();refresh();
+    }catch(e){message.textContent=e.message;}
+  },"primary"));
+  body.append(el("p","可填 NULL 表示空值。只使用虚构信息，编辑保留在本浏览器的当前主题内。"),wrap,tools,message);
+}
+function capture(){
+  const body=dialog("记录进度 · "+current.title);
+  const note=el("textarea");
+  note.maxLength=1000;
+  note.value=records[current.key]?.note||"";
+  note.placeholder="我观察到……因为……（选填）";
+  const tools=el("div",undefined,"row");
+  tools.append(button(online?"保存到此浏览器":"保存到本机",()=>{$("modal").close();execute(true,note.value.trim());},"primary"));
+  body.append(el("p",(online?"记录仅保存在当前浏览器，清除站点数据后将丢失。":"保存当前 SQL 和观察记录。")+"记录进度不会自动标记为掌握。"),note,tools);
+  note.focus();
+}
+function showHistory(){
+  const body=dialog("学习记录");
+  body.append(el("p",online?"仅显示此浏览器中每个主题最近保存的记录。":"每个主题分别显示统一实验室和原版实验最近保存的记录。"));
+  const entries=[...Object.values(records), ...Object.entries(guided).map(([key,r])=>({...r,key,original:true}))]
+    .sort((a,b)=>b.date.localeCompare(a.date));
+  if(!entries.length) body.append(el("p","暂无保存的记录。"));
+  for(const r of entries){
+    const block=el("div",undefined,"entry");
+    const topic=topics.find(t=>t.key===r.key);
+    const link=el("a",r.key+"　"+topic.title+(r.original?" · 原版实验 ↗":""));
+    link.href=r.original?"/guided/"+Number(r.key.slice(-2))+"/":"#"+r.key;
+    if(r.original) {link.target="_blank";link.rel="noopener";}
+    link.onclick=()=>$("modal").close();
+    block.append(link,el("small",r.date.replace("T"," ")+(r.passed?" · 验证通过":"")+(r.edited?" · 修改过模拟数据":"")));
+    if(r.sql) block.append(el("pre",r.sql));
+    if(r.note) block.append(el("div",r.note));
+    body.append(block);
+  }
+}
+$("menu").onclick=()=>menu(true);
+$("hideMenu").onclick=$("shade").onclick=()=>menu(false);
+$("close").onclick=()=>$("modal").close();
+$("search").oninput=()=>navigation();
+$("history").onclick=showHistory;
+$("tip").onclick=()=>{$("hint").hidden=!$("hint").hidden;$("tip").textContent=$("hint").hidden?"查看提示":"收起提示";};
+$("prev").onclick=()=>go(topics[topics.indexOf(current)-1].key);
+$("next").onclick=()=>go(topics[topics.indexOf(current)+1].key);
+$("edit").onclick=editSource;
+$("restoreData").onclick=()=>{changes={};drawSource();refresh();};
+$("sql").oninput=refresh;
+$("sql").onscroll=align;
+$("sql").onkeydown=e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();execute();}
+};
+$("run").onclick=()=>execute();
+$("reset").onclick=()=>{$("sql").value=baseSQL();refresh();$("sql").focus();};
+$("pinResult").onclick=()=>{pinned=output;drawOutput();};
+$("record").onclick=capture;
+window.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false);});
+window.addEventListener("hashchange",()=>{if(topics&&!busy) go(location.hash.slice(1));});
+api("start").then(async data=>{
+  // An already running pre-home server still serves these shared editor files.
+  if(data.home){
+    const css=el("link"), js=el("script");
+    css.rel="stylesheet";
+    css.href="/home.css";
+    js.src="/home.js";
+    await Promise.all([css,js].map(node=>new Promise((resolve,reject)=>{
+      node.onload=resolve;
+      node.onerror=()=>reject(Error("首页资源加载失败"));
+      document.head.append(node);
+    })));
+  }
+  chapters=data.chapters;
+  topics=chapters.flatMap(c=>c.topics);
+  tables=data.tables;
+  online=!!data.online;
+  records=online?(store.get("history")||{}):data.history;
+  originals=data.originals||["/guided/1/","/guided/2/"];
+  assessments=data.progress||{};
+  guided=data.guided||{};
+  $("engine").textContent="SQLite "+data.version;
+  $("engine").className="on";
+  if(data.tutor){
+    const style=el("link"), script=el("script");
+    style.rel="stylesheet";
+    style.href="/tutor.css";
+    script.src="/tutor.js";
+    script.onload=()=>{tutor=createTutor(data.tutor);};
+    document.head.append(style,script);
+  }
+  if(!data.home){
+    document.querySelectorAll(".home-link,.brand").forEach(a=>a.href="http://127.0.0.1:8768/");
+    const last=Object.values(records).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    return go(location.hash.slice(1)||store.get("where")||last?.key||"01.02");
+  }
+  go(location.hash.slice(1));
+}).catch(e=>{$("loading").textContent="无法打开课程，请重新启动 SQL 实验室。"+e.message;});

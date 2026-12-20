@@ -1,0 +1,78 @@
+{
+  "id": "04",
+  "name": "多表关系",
+  "topics": [
+    {
+      "title": "INNER JOIN 等值连接",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "把订单和客户档案配对。为什么有的客户重复出现，有的客户没有出现？",
+      "sql": "SELECT c.name, o.id, o.amount\nFROM customers AS c\nJOIN orders AS o ON c.customer_id = o.customer_id;"
+    },
+    {
+      "title": "LEFT JOIN 与空缺",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "列出全部客户及订单数。把 COUNT(o.id) 换成 COUNT(*)，检查没有订单的人。",
+      "sql": "SELECT c.customer_id, c.name, COUNT(o.id) AS n\nFROM customers c LEFT JOIN orders o\n  ON c.customer_id=o.customer_id\nGROUP BY c.customer_id;"
+    },
+    {
+      "title": "ON 与 WHERE",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "客户名单必须保留无已付订单的人。将状态条件移到 WHERE，谁会消失？",
+      "sql": "SELECT c.customer_id, o.id\nFROM customers c LEFT JOIN orders o\n  ON c.customer_id=o.customer_id AND o.status='已付';"
+    },
+    {
+      "title": "RIGHT 与 FULL JOIN",
+      "tables": [
+        "bank",
+        "books"
+      ],
+      "question": "银行流水和总账各有缺失。把 FULL 换成 RIGHT，观察保留了哪一侧。",
+      "sql": "SELECT b.id AS bank_id, g.id AS book_id,\n       b.amount AS bank_amt, g.amount AS book_amt\nFROM bank b FULL JOIN books g ON b.id=g.id;"
+    },
+    {
+      "title": "CROSS JOIN 组合",
+      "tables": [
+        "invoices",
+        "customers"
+      ],
+      "question": "每家供应商逐一对接每位客户。先预测组合数量，再运行。",
+      "sql": "SELECT i.vendor, c.customer_id\nFROM invoices i CROSS JOIN customers c;"
+    },
+    {
+      "title": "员工表自连接",
+      "tables": [
+        "staff"
+      ],
+      "question": "从同一份组织名册中找直属领导。换成内连接，谁会消失？",
+      "sql": "SELECT a.name AS employee, b.name AS supervisor\nFROM staff a LEFT JOIN staff b ON a.parent_id=b.id;"
+    },
+    {
+      "title": "一对多重复计数",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "对照两种客户余额合计。查出被重复计入的客户，想想能否直接对余额去重。",
+      "sql": "SELECT SUM(balance) FROM customers;\nSELECT SUM(c.balance) FROM customers c\nLEFT JOIN orders o ON c.customer_id=o.customer_id;"
+    },
+    {
+      "title": "练习 · 未下单客户",
+      "tables": [
+        "customers",
+        "orders"
+      ],
+      "question": "列出从未下单的客户，输出 customer_id、name，按客户号升序。",
+      "answer": "SELECT customer_id,name FROM customers c WHERE NOT EXISTS(SELECT 1 FROM orders o WHERE o.customer_id=c.customer_id) ORDER BY customer_id",
+      "hint": "保留完整的客户名单，寻找订单一侧没有匹配项的记录。"
+    }
+  ]
+}

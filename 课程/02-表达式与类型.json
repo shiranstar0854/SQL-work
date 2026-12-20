@@ -1,0 +1,63 @@
+{
+  "id": "02",
+  "name": "表达式与类型",
+  "topics": [
+    {
+      "title": "金额与整数除法",
+      "tables": [
+        "invoices"
+      ],
+      "question": "会计按每千元提取 3 元。比较除数 1000 和 1000.0 的结果，哪笔出现了差额？",
+      "sql": "SELECT vendor, amount,\n       amount * 3 / 1000 AS fee_a,\n       amount * 3 / 1000.0 AS fee_b\nFROM invoices;"
+    },
+    {
+      "title": "字符串与拼接",
+      "tables": [
+        "customers"
+      ],
+      "question": "网点需要客户标签。将姓名改成只显示姓氏加星号，再看同名时能否核对。",
+      "sql": "SELECT customer_id || ' · ' || name AS label,\n       substr(name, 1, 1) AS surname\nFROM customers;"
+    },
+    {
+      "title": "日期与账期",
+      "tables": [
+        "orders"
+      ],
+      "question": "核对 12 月账期。把结束条件改为包含次月第一天，找出多算的订单。",
+      "sql": "SELECT id, day, date(day, 'start of month') AS period\nFROM orders\nWHERE day >= '2026-12-01' AND day < '2027-01-01';"
+    },
+    {
+      "title": "CAST 类型转换",
+      "tables": [
+        "orders"
+      ],
+      "question": "导出的订单金额为文本。对照文本排序与数值排序中 90 和 500 的位置。",
+      "sql": "SELECT id, amount FROM orders ORDER BY CAST(amount AS TEXT);\nSELECT id, amount FROM orders ORDER BY amount;"
+    },
+    {
+      "title": "CASE 业务分层",
+      "tables": [
+        "customers"
+      ],
+      "question": "余额分层时有一条记录恰为 12800 元。交换两个 WHEN 的顺序，比较标签。",
+      "sql": "SELECT name, balance,\n  CASE WHEN balance >= 20000 THEN '两万及以上'\n       WHEN balance >= 12800 THEN '达标'\n       ELSE '其他' END AS tag\nFROM customers;"
+    },
+    {
+      "title": "COALESCE 空值处理",
+      "tables": [
+        "orders"
+      ],
+      "question": "把状态缺失的订单显示为待核查。对照原始列与报表列。",
+      "sql": "SELECT id, status, COALESCE(status, '待核查') AS display_status\nFROM orders;"
+    },
+    {
+      "title": "练习 · 订单分类",
+      "tables": [
+        "orders"
+      ],
+      "question": "按 id 升序输出 id、level。金额至少 500 标为「大额」，其他标为「普通」。",
+      "answer": "SELECT id, CASE WHEN amount>=500 THEN '大额' ELSE '普通' END AS level FROM orders ORDER BY id",
+      "hint": "先定位金额等于 500 的记录，确认应该走哪个分支。"
+    }
+  ]
+}

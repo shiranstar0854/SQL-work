@@ -1,0 +1,47 @@
+{
+  "id": "07",
+  "name": "建模与建表",
+  "topics": [
+    {
+      "title": "实体与主键",
+      "tables": [
+        "customers"
+      ],
+      "question": "创建独立的账户表。复制一行，把同一客户的账号改为不同值，再观察能否保存。",
+      "sql": "CREATE TABLE accounts (\n  account_no TEXT PRIMARY KEY NOT NULL,\n  customer_id INTEGER NOT NULL REFERENCES customers(customer_id)\n);\nINSERT INTO accounts VALUES ('A001',1),('A002',1);\nSELECT * FROM accounts;"
+    },
+    {
+      "title": "非空、唯一与检查",
+      "tables": [
+        "invoices"
+      ],
+      "question": "建立报销单。逐次尝试重复单号、负金额、空供应商，记录最先触发的约束。",
+      "sql": "CREATE TABLE claims (\n  code TEXT UNIQUE NOT NULL, vendor TEXT NOT NULL,\n  amount INTEGER DEFAULT 0 CHECK(amount>=0)\n);\nINSERT INTO claims(code,vendor) VALUES ('F01','远山');\nSELECT * FROM claims;"
+    },
+    {
+      "title": "复合键与引用完整性",
+      "tables": [
+        "orders"
+      ],
+      "question": "一张订单可以有多条分录。把第二行的行号改为 1 或把订单号改为 999。",
+      "sql": "CREATE TABLE lines (\n  order_id INTEGER REFERENCES orders(id),\n  line_no INTEGER, amount INTEGER,\n  PRIMARY KEY(order_id,line_no)\n);\nINSERT INTO lines VALUES (101,1,60),(101,2,40);\nSELECT * FROM lines;"
+    },
+    {
+      "title": "列重命名与旧查询",
+      "tables": [
+        "invoices"
+      ],
+      "question": "仅在本次内存副本中改列名。对照前后金额，再把最后一句改回旧列名验证。",
+      "sql": "SELECT vendor, amount FROM invoices;\nALTER TABLE invoices RENAME COLUMN vendor TO supplier;\nSELECT supplier, amount FROM invoices;"
+    },
+    {
+      "title": "练习 · 分录建模",
+      "tables": [
+        "ledger"
+      ],
+      "question": "新建表 entries，列为 id（整数主键）和 amount（非空整数，禁止负数）。插入 (1,80)，最后查出两列。",
+      "answer": "CREATE TABLE entries(id INTEGER PRIMARY KEY,amount INTEGER NOT NULL CHECK(amount>=0)); INSERT INTO entries VALUES(1,80); SELECT id,amount FROM entries;",
+      "hint": "语句之间用分号分隔，约束可写在字段类型之后。"
+    }
+  ]
+}

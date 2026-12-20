@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 240" fill="none">
+ <defs>
+  <pattern id="grid" width="60" height="32" patternUnits="userSpaceOnUse">
+   <path d="M0 0 60 32M0 32 60 0" stroke="#9eebbe" stroke-opacity=".13"/>
+  </pattern>
+  <linearGradient id="fade"><stop stop-color="#0b433a"/><stop offset="1" stop-color="#0b433a" stop-opacity="0"/></linearGradient>
+  <linearGradient id="rim"><stop stop-color="#309376"/><stop offset=".55" stop-color="#146551"/><stop offset="1" stop-color="#07352f"/></linearGradient>
+  <linearGradient id="lid" x2=".7" y2="1"><stop stop-color="#b9f3b5"/><stop offset="1" stop-color="#52c796"/></linearGradient>
+  <g id="disk" stroke="#86dfb1" stroke-width="1.3">
+   <path d="M-56 0v22a56 23 0 0 0 112 0V0" fill="url(#rim)"/>
+   <ellipse rx="56" ry="23" fill="#0e5145"/>
+   <path d="M-40 23l16 6" stroke="#b7f49c" stroke-width="3" stroke-linecap="round"/>
+   <circle cx="35" cy="24" r="2" fill="#b7f49c"/>
+  </g>
+  <g id="table" stroke="#91dfb9" stroke-linejoin="round" stroke-width="1.3">
+   <path d="m0 0 62-32 42 22v6L42 28 0 6Z" fill="#175a49"/>
+   <path d="m0 0 62-32 42 22-62 32Z" fill="#237e64"/>
+   <path d="m0 0 62-32 11 6-62 32Z" fill="#a0e9b5"/>
+   <path d="m21-11 42 22m-21-33L84 0M21 11l62-32M32 17l62-32"/>
+  </g>
+ </defs>
+ <rect width="400" height="240" fill="url(#grid)"/>
+ <rect width="150" height="240" fill="url(#fade)"/>
+ <g stroke="#79dbac" stroke-width="1.3">
+  <path d="m44 152 65-35 60 32 M262 149l61 33 95-51M285 107l64-35V35M110 117V74l92-49" stroke-dasharray="4 4"/>
+  <path d="M78 210l73-39 54 29 35-19M306 81l37 20 73-39M140 15l57 30"/>
+  <g fill="#d8f99e" stroke="#2c735b" stroke-width="3">
+   <circle cx="109" cy="117" r="5"/><circle cx="323" cy="182" r="5"/>
+   <circle cx="349" cy="35" r="5"/><circle cx="78" cy="210" r="5"/>
+   <circle cx="205" cy="200" r="5"/>
+  </g>
+ </g>
+ <path d="m130 157 94-51 94 51-94 51Z" stroke="#60b48f" fill="#126350" fill-opacity=".7"/>
+ <g transform="translate(224 70)">
+  <use xlink:href="#disk" y="62"/><use xlink:href="#disk" y="31"/><use xlink:href="#disk"/>
+  <ellipse rx="56" ry="23" fill="url(#lid)" stroke="#ceffbc" stroke-width="1.5"/>
+  <ellipse rx="43" ry="16" stroke="#379678"/>
+ </g>
+ <use xlink:href="#table" transform="translate(70 162) scale(.93)"/>
+ <use xlink:href="#table" transform="translate(294 99) scale(.84)"/>
+ <path d="M321 213v-12m-6 6h12M141 74V60m-7 7h14M284 27V17m-5 5h10" stroke="#d1f7b0" stroke-width="2" stroke-linecap="round"/>
+</svg>
