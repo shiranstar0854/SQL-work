@@ -1,1 +1,4 @@
-from cloud import handler
+from cloud import handler as base
+
+class handler(base):
+    pass
