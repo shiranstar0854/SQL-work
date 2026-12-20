@@ -3,6 +3,7 @@
 function createTutor(config){
   // Volatile, topic-specific drafts. Never put the credential or chats in storage.
   const sessions=new Map();
+  let suggestEnabled=false, suggestTimer;
   let session, active=false, reviewing=false;
   const inspect=$("inspectSQL"), reviewStatus=$("reviewStatus");
   inspect.hidden=false;
@@ -61,7 +62,72 @@ function createTutor(config){
     session=sessions.get(topic);
     $("reply").value=session.input;
     render();
+    showSuggestions();
     return session;
+  }
+
+  const suggestions=$("suggestions"), suggestToggle=$("suggestToggle");
+  suggestToggle.onclick=()=>{
+    suggestEnabled=!suggestEnabled;
+    showSuggestions();
+  };
+  function showSuggestions(){
+    clearTimeout(suggestTimer);
+    suggestions.hidden=!suggestEnabled;
+    suggestToggle.setAttribute("aria-pressed",String(suggestEnabled));
+    suggestToggle.textContent=suggestEnabled?"关闭章节推荐":"开启章节推荐";
+    suggestions.replaceChildren();
+    if(!suggestEnabled) return;
+    const s=session;
+    if(s.questions){
+      for(const [kind,question] of Object.entries(s.questions)){
+        const b=button("",()=>{
+          $("reply").value=s.input=question;
+          $("reply").focus();
+          update();
+        });
+        b.disabled=s.pending;
+        b.append(el("b",kind),el("span",question));
+        suggestions.append(b);
+      }
+      return;
+    }
+    suggestions.append(el("small","正在准备「"+current.title+"」的推荐问题…"));
+    if(s.loading) return;
+    const valid=()=>active&&s===session&&suggestEnabled&&!document.body.classList.contains("at-home");
+    suggestTimer=setTimeout(async()=>{
+      if(!valid()) return;
+      s.loading=true;
+      try{
+        const data=await requestAI("questions",{key:s.topic,changes:s.changes},valid);
+        if(data) s.questions=data.questions;
+        else if(valid()) suggestEnabled=false;
+      }catch(e){
+        if(valid()) suggestions.replaceChildren(el("small",e.message),button("重试",showSuggestions));
+        return;
+      }finally{s.loading=false;}
+      if(s===session&&active) showSuggestions();
+    },350);
+  }
+
+  function bubble(value){
+    const box=el("div",undefined,"bubble");
+    value.split(/```(?:sql|sqlite)?\s*\n([\s\S]*?)```/gi).forEach((part,i)=>{
+      if(i%2===0){
+        if(part.trim()) box.append(el("p",part.trim()));
+        return;
+      }
+      const pre=el("pre");
+      for(const token of part.split(/(\b(?:select|from|where|as|join|on|left|inner|group|by|order|having|desc|asc|count|sum|avg|limit|and|or|case|when|end|null|update|insert|into|values|distinct)\b)/gi)){
+        pre.append(el("span",token));
+      }
+      const copy=button("复制 SQL",async()=>{
+        try{await navigator.clipboard.writeText(part);copy.textContent="已复制";}
+        catch{copy.textContent="请手动复制";}
+      });
+      box.append(copy,pre);
+    });
+    return box;
   }
 
   function render(){
@@ -72,7 +138,7 @@ function createTutor(config){
     }
     for(const message of session.messages){
       const row=el("div",undefined,"turn "+message.role);
-      row.append(el("b",message.role==="user"?"我":"私教"),el("p",message.content));
+      row.append(el("b",message.role==="user"?"我":"私教"),bubble(message.content));
       log.append(row);
     }
     log.scrollTop=log.scrollHeight;
@@ -94,6 +160,7 @@ function createTutor(config){
     inspect.disabled=busy||reviewing||!$("sql").value.trim()||!!(active&&session?.pending);
     if(!active||!session) return;
     const waiting=session.pending;
+    for(const b of suggestions.querySelectorAll("button")) b.disabled=waiting;
     $("reply").readOnly=waiting;
     $("newQuestion").disabled=busy||waiting;
     $("reviewRun").disabled=busy||waiting||!resultSummary();

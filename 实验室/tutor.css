@@ -17,21 +17,28 @@
 #body h3{margin:0;font-size:14px}
 @media(max-width:1200px){.runbar small{display:none}}
 #tutorPanel{padding:14px 19px;margin-top:14px;border-color:#c1dbce}
-.tutor-head,.tutor-actions,#keyBox{flex-wrap:wrap}
+.tutor-head,.tutor-actions{flex-wrap:wrap}
 .tutor-head h2{color:var(--green)}
-#keyButton{margin-left:auto;padding:3px 7px}
-#keyBox{display:flex;gap:10px;align-items:center;margin-top:10px;background:#f2f7f4;border-radius:8px;padding:8px 12px;font-size:13px}
-#keyBox label{display:flex;align-items:center;gap:12px;flex:1;flex-wrap:wrap}
-#keyBox input,#reply{border:1px solid #cdded3;background:white;border-radius:8px;padding:8px 12px}
-#keyBox input{min-width:135px;flex:1;width:100%;font-size:13px}
-#keyBox a{color:var(--green);text-decoration:underline}
-#dialogue{margin:10px 0 12px;max-height:225px;overflow:auto;scrollbar-width:thin;line-height:1.8}
+#suggestToggle{margin-left:auto;color:var(--green);font-weight:600;border:1px solid var(--edge)}
+#suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+#suggestions button{justify-content:flex-start;white-space:normal;text-align:left;background:#f4f8f5}
+#suggestions button:hover{background:#e3f4e9}
+#suggestions b{color:var(--green);flex:none}
+#reply{border:1px solid #cdded3;background:white;border-radius:8px;padding:8px 12px}
+#dialogue{margin:12px 0;padding:10px 14px;max-height:300px;overflow:auto;scrollbar-width:thin;line-height:1.75;background:#f1f5f2;border-radius:10px}
 #dialogue>p{color:#526d61}
-.turn{display:grid;grid-template-columns:36px minmax(0,1fr);gap:6px;padding:7px 0}
-.turn+.turn{border-top:1px solid #e8efe9}
-.turn p{white-space:pre-wrap;overflow-wrap:anywhere}
-.turn b{font-size:13px;color:var(--green)}
-.turn.user,.turn.user b{color:#5b7068}
+.turn{display:flex;gap:10px;padding:7px 0;align-items:flex-start}
+.turn.user{flex-direction:row-reverse}
+.turn>b{font-size:12px;background:var(--green);color:white;border-radius:9px;width:34px;line-height:34px;text-align:center;flex:none}
+.turn.user>b{background:#d2e4d8;color:var(--ink)}
+.bubble{min-width:0;max-width:78%;position:relative;background:white;padding:9px 14px;border-radius:4px 13px 13px 13px}
+.user .bubble{background:#b7ef9f;border-radius:13px 4px 13px 13px}
+.bubble:before{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;transform:rotate(45deg);background:inherit}
+.user .bubble:before{left:auto;right:-4px}
+.bubble p{white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble pre{color:#e4f6ed;background:#163b31;overflow:auto;padding:10px;border-radius:7px;font:13px/1.65 var(--mono);margin:4px 0}
+.bubble pre span:nth-child(even){color:#9fefb3;font-weight:600}
+.bubble button{margin:4px 0 0 auto;padding:3px 6px;color:var(--green);font-size:12px}
 #tutorStatus:not(:empty){font-size:13px;color:#834b16;margin-bottom:10px}
 #reply{flex:1;min-width:0;resize:vertical;line-height:1.55}
 .tutor-actions{margin:9px 0 5px}
@@ -46,6 +53,9 @@
  #sendReply{padding:9px 12px}
  #sendReply svg{display:none}
  #tutorModel{font-size:11px}
- #keyBox label{flex-basis:100%}
- #keyBox input{flex-basis:100%}
+ #suggestions{grid-template-columns:1fr}
+ #dialogue{padding:7px}
+ .bubble{max-width:82%;padding:7px 10px}
+ .turn>b{width:28px;line-height:28px}
+ #inspectSQL{padding:8px}
 }

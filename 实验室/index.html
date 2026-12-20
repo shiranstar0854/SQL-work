@@ -78,7 +78,9 @@
     <div class="row tutor-head">
      <h2><svg><use href="#book"/></svg>DeepSeek 私教</h2>
      <small id="tutorModel"></small>
+     <button id="suggestToggle" aria-pressed="false" aria-controls="suggestions">开启章节推荐</button>
     </div>
+    <div id="suggestions" aria-live="polite" hidden></div>
     <div id="dialogue" role="log" aria-label="本节对话"></div>
     <div id="tutorStatus" role="status"></div>
     <div class="row compose">
@@ -91,7 +93,7 @@
      <small>动态题与对话仅保留在本页，不计入原题判分。</small>
     </div>
     <details><summary>发送范围与费用</summary>
-     只在出题、发送或点评时调用 DeepSeek，按 API 用量计费。发送本节主题、表结构、每表前 8 行模拟数据、当前输入及近期对话。发送和点评还会附当前 SQL、部分运行结果或报错。请勿输入真实客户资料。密钥仅用于鉴权。
+     出题、对话、点评和 SQL 诊断按用量计费。开启章节推荐后，首次进入每个小节时会请求一组问题，可随时关闭。请求按需发送主题、题目、表结构、每表前 8 行模拟数据、近期对话、草稿和运行摘要。请勿输入真实客户资料。
     </details>
    </section>
   </section>

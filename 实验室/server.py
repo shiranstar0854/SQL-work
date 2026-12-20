@@ -24,7 +24,7 @@ HOST = "127.0.0.1:8767"
 BASE = "http://" + HOST
 LOG = HERE / "学习记录.jsonl"
 LOCK = Lock()
-AI_PATHS = {"/api/tutor","/api/sql-review"}
+AI_PATHS = {"/api/tutor","/api/sql-review","/api/questions"}
 COOKIE = "__Host-sqllab"
 SESSION_SECONDS = 86400
 
@@ -237,6 +237,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send({"error":"请重新验证邀请码。"},401)
             if self.path=="/api/sql-review":
                 return self.send(tutor.review(body))
+            if self.path=="/api/questions":
+                return self.send(tutor.questions(body))
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
