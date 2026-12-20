@@ -1,6 +1,6 @@
 # SQL 实验室
 
-[打开在线实验室](https://sql-work-shiranstar0854.vercel.app/)
+[课程入口](https://0854937.xyz/) · [打开在线实验室](https://sql-work-shiranstar0854.vercel.app/)
 
 用模拟的银行、采购、财务和互联网业务数据练习 SQL。12 章包含 61 个可编辑实验和 12 道独立练习。修改一项条件，运行查询，再用「固定对照」比较两轮结果。
 
@@ -16,7 +16,10 @@ python -B 实验室/server.py --open
 
 ## 在线运行
 
-本站使用 Vercel 的 GitHub 集成。将更新推送或合并到 `shiranstar0854/SQL-work` 的 `main` 分支后，Vercel 会自动构建并发布到现有网址。可在 `sql-work` 项目的 Deployments 页面按提交号查看生产部署状态。
+推送或合并到 `shiranstar0854/SQL-work` 的 `main` 分支后，两个站点分别构建。
+
+- GitHub Pages 使用根目录的 `index.html` 和 `entrance.css` 发布课程入口，`CNAME` 保留自定义域名。增改章节时请同步核对首页的章节链接和统计数。
+- Vercel 的 `sql-work` 项目使用 `build.mjs` 发布 `实验室/index.html` 及相关静态资源，`api/` 提供后端。在 Deployments 页面按提交号查看生产部署状态。
 
 构建只复制前端资源，Python 函数执行 SQL。在线版的笔记和进度仅保存在当前浏览器，清除站点数据会清除记录。请只输入模拟数据。
 

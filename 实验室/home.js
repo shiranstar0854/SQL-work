@@ -27,6 +27,8 @@ function showHome() {
   const topic=resumeTopic(), key=topic.key;
   selectedChapter=chapters.find(ch=>ch.topics.includes(topic));
   $("workspaceLink").href=$("resume").href="#"+key;
+  const returning=current || store.get("where") || recorded(key);
+  $("resume").replaceChildren(returning?"继续学习":"开始第一个实验",icon("arrow"));
   $("workspaceLink").hidden=false;
   $("locationLabel").textContent="第 "+selectedChapter.id+" 章　"+selectedChapter.name+"　 /　"+key;
   $("resumeTitle").textContent=topic.title;

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SQL 实验室 · 探究式 SQL 课程</title>
+  <meta name="description" content="在真实 SQLite 引擎里动手写查询，修改模拟业务数据，对照运行结果。12 章课程，61 个实验，12 道章末练习。">
+  <link rel="icon" href="/实验室/mark.svg">
+  <link rel="stylesheet" href="/entrance.css">
+</head>
+<body>
+<svg class="symbols" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9h20M2 15h20M10 9v12"/></symbol>
+</svg>
+<header class="wrap">
+  <a class="brand" href="/"><img src="/实验室/mark.svg" alt="" width="37" height="37">SQL 实验室</a>
+  <nav aria-label="主要导航">
+    <a href="#courses">课程目录</a>
+    <a href="https://github.com/shiranstar0854/SQL-work">GitHub <svg class="out"><use href="#arrow"/></svg></a>
+  </nav>
+</header>
+<main>
+  <section class="hero wrap">
+    <div class="intro">
+      <div class="tag">探究式学习 <span>/</span> SQLite</div>
+      <h1>写一条 SQL，<br>看<em>数据<svg viewBox="0 0 160 17" aria-hidden="true"><path d="M4 13Q70 -1 156 9" stroke-width="6"/></svg></em>怎么变。</h1>
+      <p>从银行客户到电商订单，动手修改模拟数据，对照两次查询的结果。遇到问题，让 DeepSeek 帮你逐行检查。</p>
+      <div class="actions">
+        <a class="primary" href="https://sql-work-shiranstar0854.vercel.app/">进入实验室 <svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#01.01">从第一课开始 <svg class="out"><use href="#arrow"/></svg></a>
+      </div>
+      <small>SQL 实验直接开放，使用 AI 辅导需邀请码。</small>
+    </div>
+    <figure aria-label="模拟银行客户表的分组查询示例">
+      <div class="query">
+        <div class="bar"><span class="dots"></span><span>customers.sql</span><span>查询示例</span></div>
+        <pre><code><span><b>SELECT</b> city, <i>COUNT</i>(*) <b>AS</b> total</span>
+<span><b>FROM</b> customers</span>
+<span><b>GROUP BY</b> city</span>
+<span><b>ORDER BY</b> total <b>DESC</b>, city;</span></code></pre>
+      </div>
+      <svg class="trail" viewBox="0 0 80 80" aria-hidden="true"><path d="M8 2v28q0 27 29 27h31" stroke-dasharray="4 6"/><path d="m59 48 10 9-10 9"/></svg>
+      <div class="result">
+        <div class="bar"><svg><use href="#grid"/></svg>查询结果 <small>3 行</small></div>
+        <table aria-label="按城市分组的客户数">
+          <thead><tr><th>city</th><th>total</th></tr></thead>
+          <tbody>
+            <tr><td>杭州</td><td><span></span>3</td></tr>
+            <tr><td>南京</td><td><span></span>2</td></tr>
+            <tr><td>苏州</td><td><span></span>1</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </figure>
+  </section>
+  <section id="courses">
+    <div class="wrap">
+      <div class="heading"><h2>课程目录</h2><p>12 章 <span>61 个实验</span> 12 道练习</p></div>
+      <div class="catalog">
+        <a href="https://sql-work-shiranstar0854.vercel.app/#01.01"><b>01</b><div>单表查询<small>选列、筛选与排序</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#02.01"><b>02</b><div>表达式与类型<small>金额换算与条件分类</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#03.01"><b>03</b><div>汇总统计<small>分组与聚合</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#04.01"><b>04</b><div>多表关系<small>连接与重复计数</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#05.01"><b>05</b><div>集合与子查询<small>集合运算与递归查询</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#06.01"><b>06</b><div>窗口分析<small>排名、累计与连续登录</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#07.01"><b>07</b><div>建模与建表<small>主键、外键与约束</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#08.01"><b>08</b><div>数据写入<small>插入、更新与删除</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#09.01"><b>09</b><div>事务与并发<small>回滚、保存点与模拟转账</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#10.01"><b>10</b><div>性能优化<small>查询计划与索引</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#11.01"><b>11</b><div>工程应用<small>视图、脱敏与触发器</small></div><svg><use href="#arrow"/></svg></a>
+        <a href="https://sql-work-shiranstar0854.vercel.app/#12.01"><b>12</b><div>综合实践<small>流水对账与预算预警</small></div><svg><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">SQL 实验室 <span>仅使用模拟数据，学习记录保存在当前浏览器。</span></footer>
+</body>
+</html>
