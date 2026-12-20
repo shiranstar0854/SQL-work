@@ -16,7 +16,9 @@ python -B 实验室/server.py --open
 
 ## 在线运行
 
-将仓库导入 Vercel。构建只复制前端资源，Python 函数执行 SQL。在线版的笔记和进度仅保存在当前浏览器，清除站点数据会清除记录。请只输入模拟数据。
+本站使用 Vercel 的 GitHub 集成。将更新推送或合并到 `shiranstar0854/SQL-work` 的 `main` 分支后，Vercel 会自动构建并发布到现有网址。可在 `sql-work` 项目的 Deployments 页面按提交号查看生产部署状态。
+
+构建只复制前端资源，Python 函数执行 SQL。在线版的笔记和进度仅保存在当前浏览器，清除站点数据会清除记录。请只输入模拟数据。
 
 ## DeepSeek 辅导
 
