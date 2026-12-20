@@ -1,9 +1,13 @@
 """Single local entry for the chapter workspace and the two original guided labs."""
 import importlib.util
+import hmac
+import os
 import json
 import re
 import sqlite3
 import sys
+import time
+from http.cookies import CookieError, SimpleCookie
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,6 +24,33 @@ HOST = "127.0.0.1:8767"
 BASE = "http://" + HOST
 LOG = HERE / "学习记录.jsonl"
 LOCK = Lock()
+AI_PATHS = {"/api/tutor","/api/sql-review"}
+COOKIE = "__Host-sqllab"
+SESSION_SECONDS = 86400
+
+
+def invite_code():
+    return os.getenv("AI_INVITE_CODE","").strip().encode()
+
+
+def signature(expiry):
+    # Changing either service secret revokes existing browser sessions.
+    return hmac.digest(tutor.configured_key().encode(),b"sql-lab/session/"+expiry.encode()+b"/"+invite_code(),"sha256").hex()
+
+
+def authorized(cookie):
+    if not invite_code() or not tutor.configured_key():
+        return False
+    jar = SimpleCookie()
+    try:
+        jar.load(cookie)
+        value = jar[COOKIE].value
+    except (CookieError,KeyError,ValueError):
+        return False
+    if not re.fullmatch(r"[0-9]{10}\.[a-f0-9]{64}",value):
+        return False
+    expiry,mac = value.split(".")
+    return int(expiry)>time.time() and hmac.compare_digest(signature(expiry),mac)
 
 
 def classic(name):
@@ -92,6 +123,7 @@ def catalogue(online=False):
         chapters.append({**ch,"topics":topics})
     if online:
         return {"lesson":"sql-workspace","home":"sql-home-v1","version":sqlite3.sqlite_version,
+                "tutor":{"model":tutor.MODEL,"configured":bool(invite_code() and tutor.configured_key())},
                 "online":True,"originals":[],"chapters":chapters,"tables":TABLES,"history":{}}
     guided = {}
     for module in ORIGINALS.values():
@@ -119,7 +151,7 @@ def save(body, output):
 class Handler(BaseHTTPRequestHandler):
     online = False
 
-    def send(self,data,status=200,mime="application/json"):
+    def send(self,data,status=200,mime="application/json",cookie=None):
         if isinstance(data,bytes):
             if getattr(self,"prefix",None) and mime in ("text/html","text/css","text/javascript"):
                 # Serve the original files without modifying them on disk.
@@ -128,6 +160,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             data = json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
         self.send_response(status)
+        if cookie:
+            self.send_header("Set-Cookie",cookie)
         self.send_header("Content-Type",mime+"; charset=utf-8")
         self.send_header("Content-Length",str(len(data)))
         self.send_header("Cache-Control","no-store")
@@ -151,7 +185,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.online:
             if urlsplit(self.path).path=="/api/start":
-                return self.send(catalogue(online=True))
+                info=catalogue(online=True)
+                info["tutor"]["authorized"]=authorized(self.headers.get("Cookie",""))
+                return self.send(info)
             return self.send({},404)
         if self.headers.get("Host") != HOST:
             return self.send({},403)
@@ -160,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=="/api/start":
             return self.send(catalogue())
         if self.path=="/api/tutor":
-            return self.send({"service":"sql-tutor-v1"})
+            return self.send({"service":"sql-tutor-v2"})
         if self.path in FILES:
             file,mime = FILES[self.path]
             return self.send((HERE/file).read_bytes(),mime=mime)
@@ -172,17 +208,35 @@ class Handler(BaseHTTPRequestHandler):
         if ((not self.online and host!=HOST) or self.headers.get("Origin")!=origin
                 or self.headers.get_content_type()!="application/json"):
             return self.send({},403)
-        if self.online and self.path not in ("/api/run","/api/explore"):
+        if self.online and self.path not in AI_PATHS|{"/api/invite","/api/run","/api/explore"}:
             return self.send({},404)
         if not self.online and self.guided():
             return
-        if self.path not in ("/api/run","/api/save","/api/tutor","/api/explore"):
+        if self.path not in AI_PATHS|{"/api/run","/api/save","/api/invite","/api/explore"}:
             return self.send({},404)
         try:
             size = int(self.headers.get("Content-Length",0))
             if not 0<size<=65536:
                 raise ValueError("数据过大，请减少输入。")
             body = json.loads(self.rfile.read(size))
+            if not isinstance(body,dict) or "apiKey" in body:
+                return self.send({"error":"请求格式不正确。"},400)
+            if self.path=="/api/invite" and not self.online:
+                return self.send({},404)
+            if self.online and self.path in AI_PATHS|{"/api/invite"}:
+                if not invite_code() or not tutor.configured_key():
+                    return self.send({"error":"站点尚未启用 AI，仍可使用 SQL 实验。"},503)
+                if self.path=="/api/invite":
+                    supplied=tutor.text(body.get("code",""),256).encode()
+                    if not hmac.compare_digest(supplied,invite_code()):
+                        return self.send({"error":"邀请码不正确。"},403)
+                    expiry=str(int(time.time())+SESSION_SECONDS)
+                    cookie=f"{COOKIE}={expiry}.{signature(expiry)}; Max-Age={SESSION_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict"
+                    return self.send({"authorized":True},cookie=cookie)
+                if not authorized(self.headers.get("Cookie","")):
+                    return self.send({"error":"请重新验证邀请码。"},401)
+            if self.path=="/api/sql-review":
+                return self.send(tutor.review(body))
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
@@ -220,7 +274,7 @@ if __name__=="__main__":
         server = Server(("127.0.0.1",port),Handler)
     except OSError:
         with urlopen(BASE+"/api/tutor", timeout=3) as response:
-            if json.load(response).get("service")!="sql-tutor-v1":
+            if json.load(response).get("service")!="sql-tutor-v2":
                 raise RuntimeError(f"Port {port} is in use")
         webbrowser.open(BASE)
     else:

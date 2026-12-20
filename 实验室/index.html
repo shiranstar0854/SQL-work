@@ -27,7 +27,7 @@
  <button id="menu"><svg><use href="#book"/></svg>目录</button>
  <div id="path"></div>
  <span id="engine">连接中</span>
- <button id="history"><svg><use href="#time"/></svg>学习记录</button>
+ <button id="history" disabled><svg><use href="#time"/></svg>学习记录</button>
 </header>
 <main id="home">
  <p id="loading" role="status">正在读取课程和学习进度…</p>
@@ -99,7 +99,8 @@
    <section class="card sql">
     <div class="row head"><h2><svg><use href="#code"/></svg>SQL 编辑器</h2><span id="draft"></span><button id="reset"><svg><use href="#time"/></svg>还原 SQL</button></div>
     <div class="editor"><pre id="lines" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre><textarea id="sql" aria-label="SQL 编辑器" spellcheck="false" autocapitalize="off" wrap="off" maxlength="6000" placeholder="在这里独立编写 SQL…"></textarea></div>
-    <div class="row runbar"><small>Ctrl + Enter 运行</small><button id="run" class="primary" disabled><svg><use href="#play"/></svg><span id="action">运行 SQL</span></button></div>
+    <div class="row runbar"><button id="inspectSQL" hidden title="向 DeepSeek 发送本题、模拟表、SQL 和最近一次运行摘要">帮我看这段 SQL</button><small>Ctrl + Enter</small><button id="run" class="primary" disabled><svg><use href="#play"/></svg><span id="action">运行 SQL</span></button></div>
+    <div id="reviewStatus" role="status"></div>
    </section>
    <section class="card input">
     <div class="row head"><h2><svg><use href="#grid"/></svg>模拟数据</h2><button id="edit"><svg><use href="#pen"/></svg>编辑数据</button></div>

@@ -24,8 +24,9 @@ async function api(path,payload) {
   const res=await fetch("/api/"+path,payload?{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
   }:{});
-  const value=await res.json();
-  if(!res.ok) throw Error(value.error||"请检查本机服务。");
+  if(res.status===429) throw Error("请求过于频繁，请稍后再试。");
+  const value=await res.json().catch(()=>({error:"服务暂时无法响应。"}));
+  if(!res.ok||value.error) throw Object.assign(Error(value.error||"请求失败，请稍后再试。"),{status:res.status});
   return value;
 }
 const store={
@@ -34,6 +35,7 @@ const store={
 };
 let chapters,topics,tables,records,current,source,changes={},busy=false,output,pinned;
 let tutor,originals,online=false;
+let revision=0,runError="";
 const expanded=new Set();
 let assessments={},guided={};
 const recorded=key=>Boolean(records[key]||guided[key]||assessments[key]);
@@ -89,6 +91,8 @@ function menu(show) {
 }
 function go(key) {
   if(busy) return;
+  revision++;
+  $("reviewStatus").textContent="";
   const t=topics.find(t=>t.key===key);
   $("modal").close();
   menu(false);
@@ -192,13 +196,16 @@ function status(text,ok=false) {
 }
 function controls(){
   $("tutorToggle").disabled=busy;
-  if(tutor?.active) tutor.update();
+  if(tutor) tutor.update();
   for(const id of ["run","edit","reset","restoreData","history"]) $(id).disabled=busy;
   $("sql").readOnly=busy;
   $("pinResult").disabled=busy || !output;
   $("record").disabled=busy || !output || output.passed===false;
 }
 function refresh(){
+  revision++;
+  runError="";
+  $("reviewStatus").textContent="";
   output=null;
   remember();
   highlight();
@@ -243,8 +250,11 @@ function renderResults(box,results){
 async function execute(save=false,note="") {
   if(!current||busy) return;
   if(save&&tutor?.active) return;
-  const sql=$("sql").value.trim();
-  if(!sql) return status("请先在编辑器中写一条 SQL。");
+  const sql=$("sql").value;
+  if(!sql.trim()) return status("请先在编辑器中写一条 SQL。");
+  revision++;
+  runError="";
+  $("reviewStatus").textContent="";
   busy=true;
   if(!save) output=null;
   controls();status();drawOutput();
@@ -269,6 +279,7 @@ async function execute(save=false,note="") {
     }else status(data.feedback,data.passed);
   }catch(e){
     const msg=e.message;
+    if(!save) runError=msg;
     const clue=/no such column/.test(msg)?"检查原始列名和别名的使用位置。":
       /no such table/.test(msg)?"查看本节模拟数据中的表名。":
       /authorized|prohibited/.test(msg)?"仅支持当前内存库内的操作。":
@@ -391,6 +402,7 @@ api("start").then(async data=>{
   tables=data.tables;
   online=!!data.online;
   records=online?(store.get("history")||{}):data.history;
+  $("history").disabled=false;
   originals=data.originals||["/guided/1/","/guided/2/"];
   assessments=data.progress||{};
   guided=data.guided||{};

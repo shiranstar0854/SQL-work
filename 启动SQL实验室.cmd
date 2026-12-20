@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 for %%P in (8767 8768 8769) do (
-    curl.exe --noproxy "*" --silent --fail --max-time 2 "http://127.0.0.1:%%P/api/tutor" | findstr.exe /L /C:"sql-tutor-v1" >nul
+    curl.exe --noproxy "*" --silent --fail --max-time 2 "http://127.0.0.1:%%P/api/tutor" | findstr.exe /L /C:"sql-tutor-v2" >nul
     if not errorlevel 1 (
         start "" "http://127.0.0.1:%%P/"
         exit /b 0

@@ -2,6 +2,20 @@
 #tutorToggle:before{content:"✦";font-size:15px;line-height:1}
 #tutorToggle[aria-pressed=true]{background:white;border:1px solid var(--edge)}
 #tutorToggle[aria-pressed=true]:before{content:"←"}
+#inspectSQL{background:#e2f3e9;color:#07664e;font-weight:600;padding:8px 12px}
+#inspectSQL:before{content:"✦";font-size:15px}
+#inspectSQL:disabled{color:#84988d;background:#f0f4f2}
+#reviewStatus:not(:empty){padding:0 17px 12px;color:#496556;font-size:13px}
+.runbar{flex-wrap:wrap}
+.sql-diff{border:1px solid var(--edge);border-radius:8px;margin:10px 0;overflow:auto;max-height:46vh}
+.sql-diff>div{display:grid;grid-template-columns:38px 20px 1fr;font:14px/1.65 var(--mono);padding:3px 6px}
+.sql-diff span{user-select:none;text-align:center}
+.sql-diff code{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.sql-diff .same{color:#586c63}
+.sql-diff .removed{background:#ffebe8;color:#962d29}
+.sql-diff .added{background:#dbf7e6;color:#0b5d43}
+#body h3{margin:0;font-size:14px}
+@media(max-width:1200px){.runbar small{display:none}}
 #tutorPanel{padding:14px 19px;margin-top:14px;border-color:#c1dbce}
 .tutor-head,.tutor-actions,#keyBox{flex-wrap:wrap}
 .tutor-head h2{color:var(--green)}

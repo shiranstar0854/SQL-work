@@ -3,10 +3,48 @@
 function createTutor(config){
   // Volatile, topic-specific drafts. Never put the credential or chats in storage.
   const sessions=new Map();
-  let session, active=false;
+  let session, active=false, reviewing=false;
+  const inspect=$("inspectSQL"), reviewStatus=$("reviewStatus");
+  inspect.hidden=false;
   const toggle=$("tutorToggle"), panel=$("tutorPanel");
   toggle.hidden=false;
   $("tutorModel").textContent=config.model;
+  function invite(){
+    return new Promise(resolve=>{
+      const content=dialog("验证 AI 邀请码");
+      const input=el("input"), error=el("p");
+      input.type="password";
+      input.autocomplete="off";
+      input.maxLength=256;
+      input.placeholder="输入站主提供的邀请码";
+      input.setAttribute("aria-label","AI 邀请码");
+      const submit=button("验证并继续",async()=>{
+        if(!input.value.trim()||submit.disabled) return;
+        submit.disabled=true;
+        try{
+          await api("invite",{code:input.value.trim()});
+          config.authorized=true;
+          if(content.contains(input)) $("modal").close();
+        }catch(e){error.textContent=e.message;submit.disabled=false;}
+      },"primary");
+      input.onkeydown=e=>{if(e.key==="Enter")submit.click();};
+      const tools=el("div",undefined,"row");
+      tools.append(button("取消",()=>$("modal").close()),submit);
+      content.append(el("p","验证后 24 小时内可用。继续会将当前题目、模拟表样本、草稿与运行摘要等发送给 DeepSeek。请勿输入真实客户信息。"),input,error,tools);
+      $("modal").addEventListener("close",()=>{
+        input.value="";
+        resolve(config.authorized===true);
+      },{once:true});
+      input.focus();
+    });
+  }
+  async function requestAI(path,payload,valid){
+    if(!config.configured) throw Error("服务端尚未启用 DeepSeek，SQL 实验仍可使用。");
+    if(online&&!config.authorized&&!(await invite())) return;
+    if(!valid()) return;
+    try{return await api(path,payload);}
+    catch(e){if(e.status===401) config.authorized=false;throw e;}
+  }
   toggle.onclick=()=>{
     if(busy) return;
     active=!active;
@@ -44,21 +82,73 @@ function createTutor(config){
   }
 
   function resultSummary(){
-    if(!output) return $("feedback").hidden?"":$("feedback").textContent.slice(0,600);
+    if(!output) return runError.slice(0,600);
     const groups=output.results;
     const preview=groups.slice(-4).map(r=>r.rows?
       {statement:r.number,columns:r.columns,count:r.rows.length,firstRows:r.rows.slice(0,5)}:
       {statement:r.number,changed:r.changed});
-    const summary=JSON.stringify({totalStatements:groups.length,lastResults:preview});
+    const summary=JSON.stringify({passed:output.passed,feedback:output.feedback,totalStatements:groups.length,lastResults:preview});
     return summary.length>3500?summary.slice(0,3450)+"…（节选）":summary;
   }
   function update(){
+    inspect.disabled=busy||reviewing||!$("sql").value.trim()||!!(active&&session?.pending);
+    if(!active||!session) return;
     const waiting=session.pending;
     $("reply").readOnly=waiting;
     $("newQuestion").disabled=busy||waiting;
     $("reviewRun").disabled=busy||waiting||!resultSummary();
     $("sendReply").disabled=busy||waiting||!$("reply").value.trim();
   }
+
+  function preview(data,snapshot,valid){
+    const content=dialog("SQL 修改预览");
+    content.append(el("p",data.summary));
+    if(!data.edits.length) return;
+    const diff=el("div",undefined,"sql-diff");
+    const edits=new Map(data.edits.map(e=>[e.line,e]));
+    const add=(n,mark,line,cls)=>{
+      const row=el("div",undefined,cls);
+      row.append(el("span",String(n)),el("span",mark),el("code",line));
+      diff.append(row);
+    };
+    snapshot.split("\n").forEach((line,i)=>{
+      const e=edits.get(i+1);
+      if(!e) return add(i+1,"",line,"same");
+      add(i+1,"−",line,"removed");
+      e.after.split("\n").forEach(s=>add("","+",s,"added"));
+    });
+    const actions=el("div",undefined,"row");
+    actions.append(button("取消",()=>$("modal").close()),button("应用修改",()=>{
+      $("modal").close();
+      if(!valid()) {reviewStatus.textContent="草稿或数据已变化，请重新检查。";return;}
+      $("sql").value=data.sql;
+      refresh();
+      $("sql").focus();
+      reviewStatus.textContent="建议已写入草稿，请手动运行验证。";
+    },"primary"));
+    content.append(el("h3",data.edits.map(e=>"第 "+e.line+" 行").join("、")+" · 修改前后"),diff,
+      el("small","红色为原行，绿色为建议行。应用后不会自动执行。"),actions);
+    diff.querySelector(".removed")?.scrollIntoView({block:"nearest"});
+  }
+
+  inspect.onclick=async()=>{
+    if(inspect.disabled) return;
+    const snapshot=$("sql").value, version=revision;
+    const valid=()=>version===revision&&snapshot===$("sql").value&&!busy;
+    const payload={key:current.key,sql:snapshot,changes,result:resultSummary(),dynamic:active,
+      task:active?session.messages.find(m=>m.role==="assistant")?.content||current.title:undefined};
+    reviewing=true;
+    reviewStatus.textContent="正在核对题意、草稿和运行结果…";
+    update();
+    try{
+      const data=await requestAI("sql-review",payload,valid);
+      reviewStatus.textContent="";
+      if(!valid()) {reviewStatus.textContent="内容已变化，本次建议已失效。";return;}
+      if(data&&!$("modal").open) preview(data,snapshot,valid);
+    }catch(e){reviewStatus.textContent=valid()?e.message:"";}
+    finally{reviewing=false;update();}
+  };
+  update();
 
   async function ask(mode){
     const s=session;
@@ -80,8 +170,10 @@ function createTutor(config){
     s.status="正在等待 DeepSeek 回复…";
     render();
     try{
-      const data=await api("tutor",body);
+      const data=await requestAI("tutor",body,()=>active&&s===session);
+      if(!data){s.status="";return;}
       if(mode==="new"){
+        if(s===session) revision++;
         s.messages=[];
         s.previous.push({role:"assistant",content:data.reply});
         s.previous=s.previous.slice(-4);
