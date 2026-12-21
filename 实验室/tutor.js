@@ -57,7 +57,9 @@ function createTutor(config){
 
   function open(topic){
     if(!sessions.has(topic)){
-      sessions.set(topic,{topic,sql:"",changes:{},messages:[],previous:[],input:"",pending:false,status:""});
+      const changes=store.get(topic)?.changes||{};
+      sessions.set(topic,{topic,sql:"",changes,messages:[],previous:[],input:"",pending:false,status:"",
+        stage:0,phase:"观察现象",dataKey:JSON.stringify(changes),version:0});
     }
     session=sessions.get(topic);
     $("reply").value=session.input;
@@ -80,6 +82,7 @@ function createTutor(config){
     if(!suggestEnabled) return;
     const s=session;
     if(s.questions){
+      if(s.focus) suggestions.append(el("small",s.focus,"focus"));
       for(const [kind,question] of Object.entries(s.questions)){
         const b=button("",()=>{
           $("reply").value=s.input=question;
@@ -94,17 +97,23 @@ function createTutor(config){
     }
     suggestions.append(el("small","正在准备「"+current.title+"」的推荐问题…"));
     if(s.loading) return;
-    const valid=()=>active&&s===session&&suggestEnabled&&!document.body.classList.contains("at-home");
+    const version=s.version;
+    const valid=()=>active&&s===session&&suggestEnabled&&version===s.version&&!document.body.classList.contains("at-home");
     suggestTimer=setTimeout(async()=>{
       if(!valid()) return;
       s.loading=true;
       try{
         const data=await requestAI("questions",{key:s.topic,changes:s.changes},valid);
-        if(data) s.questions=data.questions;
+        if(data&&valid()){
+          s.questions=data.questions;
+          s.focus=data.focus;
+        }
         else if(valid()) suggestEnabled=false;
       }catch(e){
-        if(valid()) suggestions.replaceChildren(el("small",e.message),button("重试",showSuggestions));
-        return;
+        if(valid()){
+          suggestions.replaceChildren(el("small",e.message),button("重试",showSuggestions));
+          return;
+        }
       }finally{s.loading=false;}
       if(s===session&&active) showSuggestions();
     },350);
@@ -143,7 +152,7 @@ function createTutor(config){
     }
     log.scrollTop=log.scrollHeight;
     $("newQuestion").textContent=session.messages.length?"换一道题":"出一道题";
-    $("tutorStatus").textContent=session.status;
+    $("tutorStatus").textContent=[session.phase,session.status].filter(Boolean).join(" · ");
     update();
   }
 
@@ -227,7 +236,9 @@ function createTutor(config){
       return;
     }
     const history=mode==="new"?s.previous:s.messages;
-    const body={key:s.topic,mode,message,changes:s.changes,
+    const version=s.version;
+    const body={key:s.topic,mode,message,changes:s.changes,stage:s.stage,
+      freshRun:!!output&&output!==s.priorRun,
       history:history.slice(-10).map(m=>({role:m.role,content:m.context||m.content}))};
     if(mode!=="new"){
       body.sql=s.sql;
@@ -237,8 +248,15 @@ function createTutor(config){
     s.status="正在等待 DeepSeek 回复…";
     render();
     try{
-      const data=await requestAI("tutor",body,()=>active&&s===session);
+      const data=await requestAI("tutor",body,()=>active&&s===session&&version===s.version);
+      if(s.version!==version||mode!=="new"&&body.sql!==s.sql){
+        s.status="数据或草稿已变化，请重新发送。";
+        return;
+      }
       if(!data){s.status="";return;}
+      if(data.stage===2&&s.stage!==2) s.priorRun=output;
+      s.stage=data.stage;
+      s.phase=data.phase;
       if(mode==="new"){
         if(s===session) revision++;
         s.messages=[];
@@ -272,5 +290,16 @@ function createTutor(config){
   $("newQuestion").onclick=()=>ask("new");
   $("sendReply").onclick=()=>ask("reply");
   $("reviewRun").onclick=()=>ask("review");
-  return {get active(){return active;},open,update,remember(sql,changes){Object.assign(session,{sql,changes});}};
+  function remember(sql,changes){
+    const s=session, key=JSON.stringify(changes);
+    Object.assign(s,{sql,changes});
+    if(key===s.dataKey) return;
+    s.dataKey=key;
+    s.version++;
+    s.questions=null;
+    s.status="数据已更新，请用新样本验证。";
+    render();
+    showSuggestions();
+  }
+  return {get active(){return active;},open,update,remember};
 }

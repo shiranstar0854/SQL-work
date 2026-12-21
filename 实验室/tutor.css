@@ -21,6 +21,7 @@
 .tutor-head h2{color:var(--green)}
 #suggestToggle{margin-left:auto;color:var(--green);font-weight:600;border:1px solid var(--edge)}
 #suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+#suggestions .focus{grid-column:1/-1;overflow-wrap:anywhere;color:var(--green)}
 #suggestions button{justify-content:flex-start;white-space:normal;text-align:left;background:#f4f8f5}
 #suggestions button:hover{background:#e3f4e9}
 #suggestions b{color:var(--green);flex:none}

@@ -41,7 +41,7 @@ class LabTests(unittest.TestCase):
 
     def test_invitation(self):
         code = secrets.token_hex()
-        items = {k: k+"问题" for k in ("概念", "对比", "实操", "排错")}
+        items = {k: k+"如何比较余额次序？" for k in ("概念", "对比", "实操", "排错")}
         with (patch.dict(os.environ, DEEPSEEK_API_KEY=secrets.token_hex(), AI_INVITE_CODE=code),
               patch.object(tutor, "complete", return_value=json.dumps(items)) as model,
               server.Server(("127.0.0.1", 0), cloud.handler) as http):
