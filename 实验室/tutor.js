@@ -59,7 +59,7 @@ function createTutor(config){
     if(!sessions.has(topic)){
       const changes=store.get(topic)?.changes||{};
       sessions.set(topic,{topic,sql:"",changes,messages:[],previous:[],input:"",pending:false,status:"",
-        stage:0,phase:"观察现象",dataKey:JSON.stringify(changes),version:0});
+        task:"",dataChanged:false,dataKey:JSON.stringify(changes),version:0});
     }
     session=sessions.get(topic);
     $("reply").value=session.input;
@@ -125,7 +125,14 @@ function createTutor(config){
     const box=el("div",undefined,"bubble");
     value.split(/```(?:sql|sqlite)?\s*\n([\s\S]*?)```/gi).forEach((part,i)=>{
       if(i%2===0){
-        if(part.trim()) box.append(el("p",part.trim()));
+        if(!part.trim()) return;
+        const p=el("p");
+        for(const token of part.trim().split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g)){
+          if(/^`[^`\n]+`$/.test(token)) p.append(el("code",token.slice(1,-1)));
+          else if(/^\*\*[^*\n]+\*\*$/.test(token)) p.append(el("strong",token.slice(2,-2)));
+          else p.append(token);
+        }
+        box.append(p);
         return;
       }
       const pre=el("pre");
@@ -154,7 +161,7 @@ function createTutor(config){
     }
     log.scrollTop=log.scrollHeight;
     $("newQuestion").textContent=session.messages.length?"换一道题":"出一道题";
-    $("tutorStatus").textContent=[session.phase,session.status].filter(Boolean).join(" · ");
+    $("tutorStatus").textContent=session.status;
     update();
   }
 
@@ -162,7 +169,7 @@ function createTutor(config){
     if(!output) return runError.slice(0,600);
     const groups=output.results;
     const preview=groups.slice(-4).map(r=>r.rows?
-      {statement:r.number,columns:r.columns,count:r.rows.length,firstRows:r.rows.slice(0,5)}:
+      {statement:r.number,columns:r.columns,count:r.rows.length,firstRows:r.rows.slice(0,8)}:
       {statement:r.number,changed:r.changed});
     const summary=JSON.stringify({passed:output.passed,feedback:output.feedback,totalStatements:groups.length,lastResults:preview});
     return summary.length>3500?summary.slice(0,3450)+"…（节选）":summary;
@@ -214,7 +221,7 @@ function createTutor(config){
     const snapshot=$("sql").value, version=revision;
     const valid=()=>version===revision&&snapshot===$("sql").value&&!busy;
     const payload={key:current.key,sql:snapshot,changes,result:resultSummary(),dynamic:active,
-      task:active?session.messages.find(m=>m.role==="assistant")?.content||current.title:undefined};
+      task:active?session.task||current.title:undefined};
     reviewing=true;
     reviewStatus.textContent="正在核对题意、草稿和运行结果…";
     update();
@@ -231,7 +238,7 @@ function createTutor(config){
   async function ask(mode){
     const s=session;
     if(!active||busy||s.pending) return;
-    const message=s.input.trim();
+    const message=mode==="new"?"":s.input.trim();
     if(mode==="reply"&&!message) return;
     if(!config.configured){
       $("tutorStatus").textContent="服务端尚未启用 DeepSeek。";
@@ -239,10 +246,10 @@ function createTutor(config){
     }
     const history=mode==="new"?s.previous:s.messages;
     const version=s.version;
-    const body={key:s.topic,mode,message,changes:s.changes,stage:s.stage,
-      freshRun:!!output&&output!==s.priorRun,
-      history:history.slice(-10).map(m=>({role:m.role,content:m.context||m.content}))};
+    const body={key:s.topic,mode,message,changes:s.changes,dataChanged:s.dataChanged,
+      history:history.slice(-10).map(m=>({role:m.role,content:m.content}))};
     if(mode!=="new"){
+      body.task=s.task;
       body.sql=s.sql;
       body.result=resultSummary();
     }
@@ -256,28 +263,26 @@ function createTutor(config){
         return;
       }
       if(!data){s.status="";return;}
-      if(data.stage===2&&s.stage!==2) s.priorRun=output;
-      s.stage=data.stage;
-      s.phase=data.phase;
+      s.dataChanged=false;
       if(mode==="new"){
         if(s===session) revision++;
+        s.task=data.reply;
         s.messages=[];
         s.previous.push({role:"assistant",content:data.reply});
         s.previous=s.previous.slice(-4);
       }
       const note=mode==="review"?"请点评本次运行。"+message:message;
-      if(note){
-        const context=body.result?note+"\n当时的 SQL 节选："+body.sql.slice(0,360)+"\n当时的运行节选："+body.result.slice(0,360):note;
-        s.messages.push({role:"user",content:note,context});
-      }
+      if(note) s.messages.push({role:"user",content:note});
       s.messages.push({role:"assistant",content:data.reply,local:data.local});
-      s.input="";
-      s.status=data.local?"模型未返回合适的问句，已使用本节实验引导。":"";
+      s.status=data.local?"已保留实验提示，解法留给你验证。":"";
       if(mode==="new"&&s.sql.trim()){
         s.status="编辑器保留了之前的草稿，请按新题意修改后重新运行。";
         if(s===session&&active&&!busy){pinned=null;refresh();}
       }
-      if(s===session) $("reply").value="";
+      if(mode!=="new"){
+        s.input="";
+        if(s===session) $("reply").value="";
+      }
     }catch(error){
       s.status=error.message||"请求失败，请检查本机服务。";
     }finally{
@@ -297,6 +302,7 @@ function createTutor(config){
     Object.assign(s,{sql,changes});
     if(key===s.dataKey) return;
     s.dataKey=key;
+    s.dataChanged=true;
     s.version++;
     s.questions=null;
     s.status="数据已更新，请用新样本验证。";

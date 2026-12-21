@@ -37,6 +37,7 @@
 .bubble:before{content:"";position:absolute;top:12px;left:-4px;width:9px;height:9px;transform:rotate(45deg);background:inherit}
 .user .bubble:before{left:auto;right:-4px}
 .bubble p{white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble p code{font-family:var(--mono);background:#1760450d;border-radius:4px;padding:1px 3px}
 .bubble pre{color:#e4f6ed;background:#163b31;overflow:auto;padding:10px;border-radius:7px;font:13px/1.65 var(--mono);margin:4px 0}
 .bubble pre span:nth-child(even){color:#9fefb3;font-weight:600}
 .bubble button{margin:4px 0 0 auto;padding:3px 6px;color:var(--green);font-size:12px}
