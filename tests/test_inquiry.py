@@ -43,8 +43,11 @@ class InquiryTests(unittest.TestCase):
             self.assertNotIn("答案",out["questions"]["概念"])
             self.assertIn("8500",out["focus"])
             self.assertIn("对照条件",model.call_args.args[0][-1]["content"])
-            with self.assertRaises(tutor.TutorError):
-                tutor.questions({"key":"02.01","changes":{"invoices":[["甲",12000]]}})
+            changed = tutor.questions({"key":"02.01","changes":{"invoices":[["甲",12000]]}})
+            self.assertEqual(changed["local"],["实操"])
+            self.assertIn("12001",changed["questions"]["实操"])
+            self.assertNotIn("8500",changed["questions"]["实操"])
+            self.assertEqual(model.call_count,2)
 
     def test_first_turn_and_leaks(self):
         for leak in ["DISTINCT 会去掉重复行，你知道吗？","SELECT DISTINCT city FROM customers;",
@@ -83,6 +86,16 @@ class InquiryTests(unittest.TestCase):
             body.update(result=json.dumps({"lastResults":[{"firstRows":[["杭州"]]}]}),freshRun=False)
             self.assertEqual(tutor.chat(body)["stage"],2)
             body["freshRun"]=True
+            self.assertEqual(tutor.chat(body)["stage"],2)
+            body["sql"]="select distinct city from customers"
             self.assertEqual(tutor.chat(body)["stage"],3)
             body["stage"]=6
             self.assertEqual(tutor.chat(body)["stage"],6)
+
+    def test_explanation_then_transfer(self):
+        body = dict(key="02.01",mode="reply",stage=5,message="因为整数除法先算再转换已经晚了，可以用7除以2验证。",
+                    history=[dict(role="assistant",content="你会如何构造反例？")])
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=False,question="答案是25.5吗？"))):
+            result=tutor.chat(body)
+            self.assertEqual(result["phase"],"跨领域迁移")
+            self.assertNotIn("25.5",result["reply"])

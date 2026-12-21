@@ -50,6 +50,7 @@ QUESTION_RULES = """只写自然的中文单问句，使用一个问号收尾，
 LEAK = re.compile(
     r"[。！!；;\r\n]|[\x60]|答案|结论|正确写法|参考解|因为|所以|这说明|意味着|也就是说|换句话说|你说得对|答对了|你已掌握|"
     r"可以直接|应该用|会(?:自动|把|将|丢|截|去|合并|导致|变成|保留|删除|过滤|返回\d)|"
+    r"(?:为何|为什么)(?:会)?(?:不同|相同|减少|变少|丢失|多出|只剩)|重复行被|保留一行|只留一条|"
     r"(?:DISTINCT|去重)\s*(?:会(?!按哪|如何)|能(?!否)|是(?!.*还是)|只|可|用于|去除|删除|移除)|(?:得到|等于|结果为|剩下|返回|只剩)\s*\d|"
     r"\b(?:SELECT\b.+?\bFROM|WITH\b.+?\bAS|INSERT\s+INTO|UPDATE\b.+?\bSET|DELETE\s+FROM|CREATE\s+(?:TABLE|VIEW|INDEX))\b", re.I)
 
@@ -61,13 +62,19 @@ def safe_question(value, key, probe):
     if not re.fullmatch(r"[^？?]{4,136}[？?]",value) or LEAK.search(value):
         return False
     if key=="02.01":
-        amount = probe["建议改值"]["amount"] if "建议改值" in probe else probe["可用样本"][1]
+        amount = sample_amount(probe)
         allowed = {str(amount), "1000", "1000.0", "3", "1"}
         if any(n not in allowed for n in re.findall(r"\d+(?:\.\d+)?",value)):
             return False
         if re.search(r"(?:/|除以)\s*100(?!0)|截断|舍去|丢失小数|整除后|忽略小数|金额单位为分",value):
             return False
     return True
+
+
+def sample_amount(probe):
+    if "建议改值" in probe:
+        return probe["建议改值"]["amount"]
+    return probe["可用样本"][1]
 
 
 class TutorError(Exception):
@@ -152,6 +159,12 @@ def next_stage(body, probe):
             return stage
         if "建议改值" in probe or "需构造反例" in probe:
             return stage
+        topic = TOPICS[body["key"]]
+        if not body["key"].startswith("07.") and not any(
+                re.search(rf"\b{name}\b",sql,re.I) for name in topic["tables"]):
+            return stage
+        if body["key"]=="01.08" and not re.search(r"\bDISTINCT\b",sql,re.I):
+            return stage
         if body["key"]=="02.01":
             # Verify the actual comparison, without re-executing the learner's SQL.
             amount = probe["可用样本"][1]
@@ -173,6 +186,8 @@ def next_stage(body, probe):
                 return 1
     if stage==1 and re.search(r"猜|预测|预计|我认为|我觉得|可能|应该|会|不同|相同",msg):
         return 2
+    if stage==5 and len(msg)>=15 and re.search(r"因为|原因|由于|先.+再",msg) and re.search(r"反例|例如|验证|比如|举例",msg):
+        return 6
     return stage
 
 
@@ -202,6 +217,12 @@ def messages(body, probe, stage, advance):
         context["提问限制"] = "只问学生预测，不让学生运行。"
     if stage==2:
         context["提问限制"] = "只请学生自己运行单变量对照，不提供代码。有错误就引导检查一处。"
+    if stage==3:
+        context["提问限制"] = "请学生自己用某行结果验证原先的猜想，不复述结果。若已经对照并解释，才问规律。"
+    if stage==5:
+        context["提问限制"] = "让学生用反例解释原因，已解释并举例再换行业，不能退回预测。"
+    if stage==6:
+        context["提问限制"] = "换一个行业和字段名，邀请学生设计同一原理的验证。不能假设新表已存在。"
     if body["key"]=="02.01":
         context["金额限制"] = "只用可用样本或建议改值，禁止更换数值、复述计算结果。除数固定为1000和1000.0，分子是amount乘3。"
     if mode!="new":
@@ -274,11 +295,13 @@ def chat(body):
                and len(body.get("message","").strip())>=6
                and not re.search(r"[?？]|答案|没懂|不知道|不会写",body["message"]))
     raw = complete(messages(body,probe,stage,advance),0.65 if body["mode"]=="new" else 0.4,True)
+    step = stage
     try:
         data = json.loads(raw)
         move = data["advance"]
         if type(move)!=bool or (move and not advance):
             raise ValueError
+        step = stage+int(move)
         for question in (data.get("question"),data.get("alternative")):
             if not safe_question(question,key,probe):
                 continue
@@ -290,29 +313,34 @@ def chat(body):
                 continue
             if stage==3 and not move and not re.search(r"预测|猜想|原先|预期|预判|先前|刚才|之前",question):
                 continue
+            if step==4 and not re.search(r"归纳|总结|规律|规则|条件|概括|如何判断",question):
+                continue
+            if step==5 and not re.search(r"解释|反例|原因|机制|为什么|为何",question):
+                continue
+            if step==6 and not re.search(r"行业|场景|业务|换|迁移|假设",question):
+                continue
             if any(question==t["content"] for t in body.get("history",[]) if t["role"]=="assistant"):
                 continue
             break
         else:
             raise ValueError
     except (AttributeError,KeyError,ValueError,TypeError):
-        # A rejected response must not move the learner or expose the rejected text.
-        question = checkpoint(stage,probe)
-        move = False
-    step = stage+int(move)
+        # Keep the evidence-based step but never display a rejected suggestion.
+        question = checkpoint(step,probe)
     return {"reply":question,"stage":step,"phase":STAGES[step].split("：")[0]}
 
 
 def checkpoint(stage,probe):
     axis = probe["变量"]
-    if "建议改值" in probe:
+    if "建议改值" in probe and stage<=2:
         return f"要验证「{axis}」，你愿意先把第一行的 amount 改成 {probe['建议改值']['amount']} 再观察吗？"
-    if "需构造反例" in probe:
+    if "需构造反例" in probe and stage<=2:
         return f"为了检验「{axis}」，你会只改哪一处数据来构造反例？"
     prompt = ("你会先观察哪两条记录或哪两个字段","只改一个条件，你预计哪里可能不同",
               "你能自己只改一处并运行，把观察到的现象告诉我吗","哪一行结果能检验你刚才的预测",
-              "你能用自己的话归纳出什么规律","你会怎样构造反例来检验这条规律",
-              "换个行业和字段名，你会怎样独立设计一次验证")
+              "你能用自己的话归纳出什么规律","你会怎样构造反例来检验这条规律")
+    if stage==6:
+        return "换到另一个行业，用不同的字段名，你会怎样独立设计一个实验来检验刚才的规律？"
     return f"围绕「{axis}」，{prompt[stage]}？"
 
 
@@ -322,7 +350,8 @@ def questions(body):
     context = inquiry_context(body,probe)
     guide = """结合当前小节，生成四类学生可以向私教提出的不同短问题，每题尽量在45字内。
 分别关注概念、对比、动手验证和排错。排错题不得假定学生已经出错。不要直接给出任何解法。
-每类提供两个不同的候选供筛选。实操题必须指向可用样本或建议改值。没有合适样本时请学生修改或构造一行。
+每类提供两个不同的候选供筛选。实操题必须写明可用样本或建议改值的具体数值。没有合适样本时请学生修改或构造一行。
+不能在问题里先断言结果不同、减少或相同。问学生先观察、预测、验证，不能诱导学生直接向老师索要答案。
 仅返回 JSON {"概念":["问题？","备选？"],"对比":["问题？","备选？"],"实操":["问题？","备选？"],"排错":["问题？","备选？"]}。
 """ + QUESTION_RULES
     raw=complete([{"role":"system","content":guide},
@@ -330,6 +359,7 @@ def questions(body):
     try:
         obj=json.loads(raw)
         items={}
+        missing=[]
         for label in ("概念","对比","实操","排错"):
             options=obj[label] if isinstance(obj[label],list) else [obj[label]]
             for q in options:
@@ -339,16 +369,36 @@ def questions(body):
                     if "需构造反例" in probe and not re.search(r"改|构造|添加|增|调|补|插入",q):
                         continue
                     if key=="02.01":
-                        amount = probe["建议改值"]["amount"] if "建议改值" in probe else probe["可用样本"][1]
-                        if str(amount) not in q:
+                        amount = sample_amount(probe)
+                        if "建议改值" in probe and not re.search(r"改|试|换|调整",q):
                             continue
+                        if str(amount) not in q:
+                            prefix = "拟将第一行金额改为" if "建议改值" in probe else "针对金额"
+                            q=f"{prefix}{amount}，{q}"
                 items[label]=q.strip()
                 break
             else:
-                raise ValueError
-        return {"questions":items, "focus":focus(probe)}
+                missing.append(label)
+                items[label]=sample_question(label,probe)
+        if len(missing)==4:
+            raise ValueError
+        return {"questions":items, "focus":focus(probe), "local":missing}
     except (KeyError,TypeError,ValueError):
         raise TutorError("推荐题未通过数据和提问检查，请重试。") from None
+
+
+def sample_question(label,probe):
+    # A failed candidate must not drop the other three or cause another billable call.
+    axis = probe["变量"]
+    if label=="实操":
+        if "建议改值" in probe or "需构造反例" in probe:
+            return checkpoint(2,probe)
+        return f"针对「{focus(probe)}」，如何只改一处做实验？"
+    if label=="排错":
+        return f"检验「{axis}」时，若结果和预测不符，先检查哪一处？"
+    if label=="对比":
+        return f"比较「{axis}」时，哪些条件应该保持一致？"
+    return f"理解「{axis}」时，应该先弄清哪个字段的含义？"
 
 
 def focus(probe):

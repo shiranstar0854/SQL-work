@@ -91,6 +91,7 @@ function createTutor(config){
         });
         b.disabled=s.pending;
         b.append(el("b",kind),el("span",question));
+        if(s.local?.includes(kind)) b.title="此题由当前实验数据补充生成";
         suggestions.append(b);
       }
       return;
@@ -107,6 +108,7 @@ function createTutor(config){
         if(data&&valid()){
           s.questions=data.questions;
           s.focus=data.focus;
+          s.local=data.local;
         }
         else if(valid()) suggestEnabled=false;
       }catch(e){
