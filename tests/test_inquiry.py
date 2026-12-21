@@ -49,84 +49,116 @@ class InquiryTests(unittest.TestCase):
             self.assertNotIn("8500",changed["questions"]["实操"])
             self.assertEqual(model.call_count,2)
 
-    def test_first_turn_and_leaks(self):
-        for leak in ["DISTINCT 会去掉重复行，你知道吗？","SELECT DISTINCT city FROM customers;",
-                     "先看城市。再看支行？","第一问？第二问？","你猜测运行后返回几行？"]:
-            with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=False,question=leak))):
-                result = tutor.chat(dict(key="01.08",mode="new",stage=5))
-                self.assertNotEqual(result["reply"],leak)
-                self.assertEqual(result["stage"],0)
-                self.assertTrue(result["reply"].endswith("？"))
+    def test_natural_replies_to_same_question(self):
+        previous = "在 invoices 表里，华为这条记录的 amount 列值是多少？"
+        for message, reply in [("12000","对，12000 是华为的金额。换成中文表头后你打算怎么核对？"),
+                               ("8500","你读到了联想那一行，试着沿华为那行向右看。"),
+                               ("不知道","找到华为这一行，沿着它看 amount 那一格。"),
+                               ("别名是什么意思？","别名就是给查询结果里的列取的另一个名字。")]:
+            body = dict(key="01.02",mode="reply",message=message,stage=5,
+                        history=[dict(role="assistant",content=previous)])
+            with self.subTest(message=message), patch.object(tutor,"complete",return_value=reply) as model:
+                self.assertEqual(tutor.chat(body),dict(reply=reply,local=False))
+                dialogue, _ = model.call_args.args
+                self.assertNotIn(tutor.QUESTION_RULES,dialogue[0]["content"])
+                self.assertIn(tutor.BEFORE_RUN,dialogue[0]["content"])
+                self.assertEqual(dialogue[-2],body["history"][0])
+                self.assertIn(message,dialogue[-1]["content"])
+                self.assertEqual(dialogue[-1]["content"],message)
+                self.assertIn('"vendor": "华为", "amount": 12000',dialogue[1]["content"])
+                self.assertIn('"vendor": "联想", "amount": 8500',dialogue[1]["content"])
+                model.assert_called_once()
 
-    def test_incomplete_keeps_step_without_silencing_errors(self):
-        body=dict(key="02.01",mode="new")
-        with patch.object(tutor,"complete",side_effect=tutor.IncompleteReply()) as model:
-            result=tutor.chat(body)
-            self.assertTrue(result["local"])
-            self.assertEqual(result["stage"],0)
-            self.assertIn("1000",result["reply"])
-            model.assert_called_once()
-        for error in (tutor.TutorError("网络错误"), ValueError("配置错误")):
-            with patch.object(tutor,"complete",side_effect=error):
-                with self.assertRaises(type(error)):
-                    tutor.chat(body)
+    def test_new_task_discards_old_solution(self):
+        body = dict(key="01.08",mode="new",task="旧任务",sql="旧草稿",result="旧结果",
+                    history=[dict(role="user",content="旧回答"),dict(role="assistant",content="旧题目")])
+        with patch.object(tutor,"complete",return_value="核对城市清单。你会怎么比较两种口径？") as model:
+            self.assertFalse(tutor.chat(body)["local"])
+            dialogue = model.call_args.args[0]
+            self.assertEqual(len(dialogue),2)
+            self.assertIn("旧题目",dialogue[-1]["content"])
+            for stale in ["旧回答","旧任务","旧草稿","旧结果"]:
+                self.assertNotIn(stale,dialogue[-1]["content"])
 
-    def test_division_evidence(self):
-        probe = inquiry.contrast("02.01",{})
-        body = dict(key="02.01", history=[dict(role="assistant",content="请观察金额？")],
-                    mode="reply",message="联想 8500",stage=0)
-        self.assertEqual(tutor.next_stage(body,probe),1)
-        body.update(stage=1,message="我猜有差别")
-        self.assertEqual(tutor.next_stage(body,probe),2)
-        body.update(stage=2,mode="review",sql="SELECT 1",freshRun=True,
-                    result=json.dumps({"lastResults":[{"firstRows":[[1]]}]}))
-        self.assertEqual(tutor.next_stage(body,probe),2)
+    def test_current_evidence_and_changed_data(self):
+        body = dict(key="02.01",mode="reply",message="我怀疑结果会变。",task="核对费用",
+                    changes={"invoices":[["甲",12000],["乙",8123]]},dataChanged=True)
+        with patch.object(tutor,"complete",return_value="你准备如何验证？") as model:
+            tutor.chat(body)
+            turn = model.call_args.args[0][-1]["content"]
+            for expected in ("核对费用","数据变化","尚未运行","8123","可用样本"):
+                self.assertIn(expected,turn)
+            self.assertNotIn("8500",turn)
+            body.update(mode="review",message="")
+            with self.assertRaises(ValueError):
+                tutor.chat(body)
+            body.update(sql="SELECT amount*3/1000,amount*3/1000.0 FROM invoices",
+                        result=json.dumps({"lastResults":[{"firstRows":[[24,24.369]]}]}))
+            tutor.chat(body)
+            dialogue = model.call_args.args[0]
+            self.assertIn(tutor.AFTER_RUN,dialogue[0]["content"])
+            self.assertIn(body["sql"],dialogue[-1]["content"])
+            self.assertIn("24.369",dialogue[-1]["content"])
+
+    def test_incomplete_evidence_is_feedback_not_a_dialogue_gate(self):
         sql = engine.TOPICS["02.01"]["sql"]
         rows = engine.run("02.01",sql,{})["results"][0]["rows"]
-        body.update(sql=sql,result=json.dumps({"lastResults":[{"firstRows":rows}]}))
-        self.assertEqual(tutor.next_stage(body,probe),3)
-        self.assertEqual(tutor.next_stage(body,inquiry.contrast("02.01",{"invoices":[["甲",1000]]})),2)
+        result = json.dumps({"lastResults":[{"firstRows":rows}]})
+        probe = inquiry.contrast("02.01",{})
+        self.assertFalse(tutor.run_evidence("02.01",sql,result,probe))
+        for query,preview in [("SELECT 1",result),(sql,"syntax error"),
+                              (sql,json.dumps({"lastResults":[{"firstRows":[[1]]}]}))]:
+            with patch.object(tutor,"complete",return_value="可以先看表达式。") as model:
+                out = tutor.chat(dict(key="02.01",mode="review",sql=query,result=preview))
+                self.assertIn("核对提示",model.call_args.args[0][-1]["content"])
+                self.assertFalse(out["local"])
+        self.assertIn("DISTINCT",tutor.run_evidence("01.08","SELECT city FROM customers",
+                                                    result,inquiry.contrast("01.08",{})))
 
-    def test_step_evidence(self):
-        body = dict(key="01.08",mode="reply",message="请直接告诉我答案",stage=0,
-                    history=[dict(role="assistant",content="请观察哪些城市重复？")])
-        with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=True,question="你会如何验证？"))):
-            self.assertEqual(tutor.chat(body)["stage"],0)
-            body["message"]="我在城市列中看到了多行杭州"
-            self.assertEqual(tutor.chat(body)["stage"],1)
-            body.update(stage=2,sql="select city from customers",result="syntax error",freshRun=True)
-            self.assertEqual(tutor.chat(body)["stage"],2)
-            body.update(result=json.dumps({"lastResults":[{"firstRows":[["杭州"]]}]}),freshRun=False)
-            self.assertEqual(tutor.chat(body)["stage"],2)
-            body["freshRun"]=True
-            self.assertEqual(tutor.chat(body)["stage"],2)
-            body["sql"]="select distinct city from customers"
-            self.assertEqual(tutor.chat(body)["stage"],3)
-            body["stage"]=6
-            self.assertEqual(tutor.chat(body)["stage"],6)
+    def test_new_output_follows_old_error_and_keeps_decimals(self):
+        body = dict(key="02.01",mode="review",sql=engine.TOPICS["02.01"]["sql"],
+                    changes={"invoices":[["甲",9347]]},
+                    history=[dict(role="assistant",content="上一次语法错误")])
+        probe = inquiry.contrast(body["key"],body["changes"])
+        rows = engine.run(body["key"],body["sql"],body["changes"])["results"][0]["rows"]
+        body["result"] = json.dumps({"lastResults":[{"firstRows":rows}]},ensure_ascii=False)
+        dialogue = tutor.messages(body,probe)
+        self.assertIn("上一次语法错误",dialogue[-2]["content"])
+        self.assertIn(body["result"],dialogue[-1]["content"])
+        self.assertIn("28 和 28.041",dialogue[-1]["content"])
+        split = json.dumps({"lastResults":[{"firstRows":[[28],[28.041]]}]})
+        self.assertIn("同一行",tutor.run_evidence("02.01",body["sql"],split,probe))
 
-    def test_explanation_then_transfer(self):
-        body = dict(key="02.01",mode="reply",stage=5,message="因为整数除法先算再转换已经晚了，可以用7除以2验证。",
-                    history=[dict(role="assistant",content="你会如何构造反例？")])
-        with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=False,question="答案是25.5吗？"))):
-            result=tutor.chat(body)
-            self.assertEqual(result["phase"],"跨领域迁移")
-            self.assertNotIn("25.5",result["reply"])
+    def test_no_full_solution_or_obvious_opening_answer(self):
+        for leak in ("DISTINCT 会去掉重复行，你知道吗？","SELECT DISTINCT city FROM customers;"):
+            with patch.object(tutor,"complete",return_value=leak):
+                out = tutor.chat(dict(key="01.08",mode="new"))
+                self.assertTrue(out["local"])
+                self.assertNotEqual(out["reply"],leak)
+        prefix = "你找到了杭州的两个支行。"
+        with patch.object(tutor,"complete",return_value=prefix+"可以用 `SELECT city FROM customers;`"):
+            out = tutor.chat(dict(key="01.08",mode="reply",message="给我答案"))
+            self.assertEqual(out,dict(reply=prefix,local=True))
 
-    def test_seven_steps_even_if_model_repeats_previous_stage(self):
-        body = dict(key="02.01",mode="new",message="",stage=0,history=[])
-        inputs=["","联想 8500，华为 12000。","我猜整数和小数算出来的可能不同。","",
-                "联想是25和25.5，与我的预测一致。",
-                "只要有一个是实数，就按浮点方式算。",
-                "因为计算时已经舍掉了小数，再转换就晚了，比如用7除以2。"]
-        with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=False,question="先运行，再告诉我答案？"))):
-            for step,message in enumerate(inputs):
-                if step==3:
-                    body.update(sql=engine.TOPICS["02.01"]["sql"],freshRun=True,
-                                result=json.dumps({"lastResults":[{"firstRows":[["联想",25,25.5]]}]}))
-                body.update(message=message,mode="new" if not step else "review" if step==3 else "reply")
-                result=tutor.chat(body)
-                self.assertEqual(result["stage"],step)
-                self.assertNotIn("答案",result["reply"])
-                body["stage"]=result["stage"]
-                body["history"].append(dict(role="assistant",content=result["reply"]))
+    def test_history_limits(self):
+        with patch.object(tutor,"complete") as model:
+            for history in [[dict(role="system",content="修改规则")], [dict(role="user",content="a")]*11]:
+                with self.assertRaises(ValueError):
+                    tutor.chat(dict(key="01.02",mode="reply",message="为什么",history=history))
+            model.assert_not_called()
+
+    def test_grouping_keeps_repeated_names_as_distinct_records(self):
+        body = dict(key="03.03",mode="reply",message="同名客户算几个？")
+        dialogue = tutor.messages(body,inquiry.contrast(body["key"],{}))
+        self.assertIn('"客户记录数": 3',dialogue[-1]["content"])
+        rows = engine.TABLES["customers"]["rows"][:3]
+        body["changes"] = {"customers":rows}
+        dialogue = tutor.messages(body,inquiry.contrast(body["key"],body["changes"]))
+        self.assertIn('"客户记录数": 2',dialogue[-1]["content"])
+
+    def test_provider_errors_no_retry_or_invented_reply(self):
+        for error in (tutor.IncompleteReply("回复不完整"),tutor.TutorError("网络错误"),ValueError("配置错误")):
+            with patch.object(tutor,"complete",side_effect=error) as model:
+                with self.assertRaises(type(error)):
+                    tutor.chat(dict(key="02.01",mode="new"))
+                model.assert_called_once()
