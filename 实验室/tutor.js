@@ -149,7 +149,7 @@ function createTutor(config){
     }
     for(const message of session.messages){
       const row=el("div",undefined,"turn "+message.role);
-      row.append(el("b",message.role==="user"?"我":"私教"),bubble(message.content));
+      row.append(el("b",message.role==="user"?"我":message.local?"引导":"私教"),bubble(message.content));
       log.append(row);
     }
     log.scrollTop=log.scrollHeight;
@@ -270,9 +270,9 @@ function createTutor(config){
         const context=body.result?note+"\n当时的 SQL 节选："+body.sql.slice(0,360)+"\n当时的运行节选："+body.result.slice(0,360):note;
         s.messages.push({role:"user",content:note,context});
       }
-      s.messages.push({role:"assistant",content:data.reply});
+      s.messages.push({role:"assistant",content:data.reply,local:data.local});
       s.input="";
-      s.status=mode!=="new"&&body.sql!==s.sql?"此回复对应发送时的 SQL。":"";
+      s.status=data.local?"模型未返回合适的问句，已使用本节实验引导。":"";
       if(mode==="new"&&s.sql.trim()){
         s.status="编辑器保留了之前的草稿，请按新题意修改后重新运行。";
         if(s===session&&active&&!busy){pinned=null;refresh();}

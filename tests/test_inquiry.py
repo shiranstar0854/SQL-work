@@ -58,6 +58,19 @@ class InquiryTests(unittest.TestCase):
                 self.assertEqual(result["stage"],0)
                 self.assertTrue(result["reply"].endswith("？"))
 
+    def test_incomplete_keeps_step_without_silencing_errors(self):
+        body=dict(key="02.01",mode="new")
+        with patch.object(tutor,"complete",side_effect=tutor.IncompleteReply()) as model:
+            result=tutor.chat(body)
+            self.assertTrue(result["local"])
+            self.assertEqual(result["stage"],0)
+            self.assertIn("1000",result["reply"])
+            model.assert_called_once()
+        for error in (tutor.TutorError("网络错误"), ValueError("配置错误")):
+            with patch.object(tutor,"complete",side_effect=error):
+                with self.assertRaises(type(error)):
+                    tutor.chat(body)
+
     def test_division_evidence(self):
         probe = inquiry.contrast("02.01",{})
         body = dict(key="02.01", history=[dict(role="assistant",content="请观察金额？")],

@@ -81,6 +81,10 @@ class TutorError(Exception):
     pass
 
 
+class IncompleteReply(TutorError):
+    """The provider replied successfully but did not finish the message."""
+
+
 def configured_key():
     """Keep the credential in Windows Credential Manager, never in browser settings."""
     override = os.getenv("DEEPSEEK_API_KEY","").strip()
@@ -299,7 +303,7 @@ def complete(dialogue,temperature,structured=False):
             choice = json.loads(response.read(65536))["choices"][0]
             reply = choice["message"]["content"]
             if choice.get("finish_reason")!="stop" or not isinstance(reply,str) or not 0<len(reply.strip())<=(10000 if structured else 2000):
-                raise TutorError("模型回复不完整，请缩短问题后重试。")
+                raise IncompleteReply("模型回复不完整，请缩短问题后重试。")
             return reply.strip()
         finally:
             client.close()
@@ -321,8 +325,13 @@ def chat(body):
     advance = (stage==stage_for(body) and 3<=stage<6 and body["mode"]=="reply"
                and len(body.get("message","").strip())>=6
                and not re.search(r"[?？]|答案|没懂|不知道|不会写",body["message"]))
-    raw = complete(messages(body,probe,stage,advance),0.65 if body["mode"]=="new" else 0.4,True)
+    dialogue = messages(body,probe,stage,advance)
     step = stage
+    local = False
+    try:
+        raw = complete(dialogue,0.65 if body["mode"]=="new" else 0.4,True)
+    except IncompleteReply:
+        raw = ""
     try:
         data = json.loads(raw)
         move = data["advance"]
@@ -353,8 +362,9 @@ def chat(body):
             raise ValueError
     except (AttributeError,KeyError,ValueError,TypeError):
         # Keep the evidence-based step but never display a rejected suggestion.
+        local = True
         question = checkpoint(step,probe)
-    return {"reply":question,"stage":step,"phase":STAGES[step].split("：")[0]}
+    return {"reply":question,"stage":step,"phase":STAGES[step].split("：")[0],"local":local}
 
 
 def checkpoint(stage,probe):
