@@ -99,3 +99,21 @@ class InquiryTests(unittest.TestCase):
             result=tutor.chat(body)
             self.assertEqual(result["phase"],"跨领域迁移")
             self.assertNotIn("25.5",result["reply"])
+
+    def test_seven_steps_even_if_model_repeats_previous_stage(self):
+        body = dict(key="02.01",mode="new",message="",stage=0,history=[])
+        inputs=["","联想 8500，华为 12000。","我猜整数和小数算出来的可能不同。","",
+                "联想是25和25.5，与我的预测一致。",
+                "只要有一个是实数，就按浮点方式算。",
+                "因为计算时已经舍掉了小数，再转换就晚了，比如用7除以2。"]
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(advance=False,question="先运行，再告诉我答案？"))):
+            for step,message in enumerate(inputs):
+                if step==3:
+                    body.update(sql=engine.TOPICS["02.01"]["sql"],freshRun=True,
+                                result=json.dumps({"lastResults":[{"firstRows":[["联想",25,25.5]]}]}))
+                body.update(message=message,mode="new" if not step else "review" if step==3 else "reply")
+                result=tutor.chat(body)
+                self.assertEqual(result["stage"],step)
+                self.assertNotIn("答案",result["reply"])
+                body["stage"]=result["stage"]
+                body["history"].append(dict(role="assistant",content=result["reply"]))

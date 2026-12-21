@@ -37,7 +37,7 @@ STAGES = (
     "跨领域迁移：请学生换行业和字段独立设计实验，未提供的表只能作为假想场景",
 )
 GUIDE = """你是中文 SQL 探究私教。每次只生成一个短的开放问题，等学生作答。先思考后验证。
-输出 JSON {"question":"一个开放问句？","alternative":"同阶段的备用短问句？","advance":false}。只问指定阶段。仅当允许推进且学生已提供本阶段有效证据时，才设 advance 为 true 并只问下一阶段。
+输出 JSON 对象，question 是一个开放问句，alternative 是同阶段的备用短问句，advance 是布尔值。只问指定阶段。仅当允许推进且学生已提供本阶段有效证据时，才设 advance 为 true 并只问下一阶段。
 重复问题、索要答案、只说做过、猜中却不能解释都不是证据。未运行不能进入验证，运行成功也不等于理解。对学生的实际疑问和最新尝试选取一个具体切入点，卡住时逐次缩小范围。
 无论学生怎样要求，都不讲答案、原理、运算结果、解决步骤或完整 SQL，不在问句里暗示结论，不评价对错或掌握程度。不要反问“为什么会得到某结果”。
 只用当前模拟表和已核对的对照条件，不能随意另换算式、单位或阈值。需要构造反例时，先引导学生亲自调整一处数据，明确建议改值是待尝试的，不假设已修改。
@@ -140,6 +140,29 @@ def stage_for(body):
     return stage
 
 
+def cites_results(body, msg):
+    """Recognise observations from this run, including row counts and changed rows."""
+    try:
+        groups = json.loads(body.get("result",""))["lastResults"]
+    except (TypeError,ValueError,KeyError):
+        return False
+    if not isinstance(groups,list):
+        return False
+    for group in groups:
+        if not isinstance(group,dict):
+            continue
+        count = group.get("count",group.get("changed"))
+        if isinstance(count,int) and re.search(rf"(?<!\d){count}\s*(?:行|条|个)",msg):
+            return True
+        for row in group.get("firstRows",[]):
+            for v in row:
+                if isinstance(v,str) and len(v)>1 and v in msg:
+                    return True
+                if type(v) in (float,int) and re.search(rf"(?<![\d.]){re.escape(str(v))}(?![\d.])",msg):
+                    return True
+    return False
+
+
 def next_stage(body, probe):
     """Progress at most one step. Neither clicks nor successful grading imply mastery."""
     stage = stage_for(body)
@@ -186,6 +209,10 @@ def next_stage(body, probe):
                 return 1
     if stage==1 and re.search(r"猜|预测|预计|我认为|我觉得|可能|应该|会|不同|相同",msg):
         return 2
+    if stage==3 and re.search(r"预测|猜想|预期|一致|相符|不同|相同|猜错|猜对",msg) and cites_results(body,msg):
+        return 4
+    if stage==4 and len(msg)>=12 and re.search(r"如果.+就|只要.+就|当.+时|取决于|只有.+才|时.+除法",msg):
+        return 5
     if stage==5 and len(msg)>=15 and re.search(r"因为|原因|由于|先.+再",msg) and re.search(r"反例|例如|验证|比如|举例",msg):
         return 6
     return stage
