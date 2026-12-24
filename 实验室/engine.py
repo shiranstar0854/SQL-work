@@ -3,6 +3,7 @@ import json
 import sqlite3
 import time
 from pathlib import Path
+from checks import difference, variants
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAPTERS = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "课程").glob("*.json"))]
@@ -90,7 +91,7 @@ def seed(db, topic, changes):
         db.executemany(f"INSERT INTO {name} VALUES ({','.join('?' for _ in spec['fields'])})", rows)
 
 
-def check_effect(db, chapter, actions):
+def check_effect(db, chapter, actions, trial=None):
     # Check the resulting objects or stored values, not just the displayed result.
     if chapter == "07":
         fields = db.execute("PRAGMA table_info(entries)").fetchall()
@@ -98,13 +99,14 @@ def check_effect(db, chapter, actions):
             return False
         if db.execute("SELECT * FROM entries").fetchall()!=[(1,80)]:
             return False
-        for amount in (-1,None,90):
+        for amount in ((-1,None,90) if trial is None else (trial,)):
+            allowed = amount is not None and amount>=0
             try:
                 db.execute("INSERT INTO entries VALUES(2,?)",(amount,))
-                if amount != 90:
+                if not allowed or db.execute("SELECT amount FROM entries WHERE id=2").fetchone()!=(amount,):
                     return False
             except sqlite3.IntegrityError:
-                if amount == 90:
+                if allowed:
                     return False
     if chapter == "08":
         return (sqlite3.SQLITE_UPDATE,"orders") in actions and db.execute("SELECT status FROM orders WHERE id=101").fetchone()==("已退款",)
@@ -118,7 +120,7 @@ def check_effect(db, chapter, actions):
     return True
 
 
-def execute(topic, sql, changes):
+def execute(topic, sql, changes, *, trial=None):
     if not isinstance(sql, str) or not 1 <= len(sql.strip()) <= 6000:
         raise ValueError("请输入不超过 6000 字的 SQL。")
     if not isinstance(changes,dict):
@@ -165,7 +167,7 @@ def execute(topic, sql, changes):
         db.set_authorizer(None)
         effect = True
         if topic["practice"]:
-            effect = check_effect(db,topic["key"][:2],actions)
+            effect = check_effect(db,topic["key"][:2],actions,trial)
             if topic["key"][:2] in ("08","09","11"):
                 statement = {"08":"SELECT id,status FROM orders ORDER BY id",
                              "09":"SELECT customer_id,balance FROM customers ORDER BY customer_id",
@@ -176,20 +178,33 @@ def execute(topic, sql, changes):
         db.close()
 
 
-def run(key,sql,changes):
-    topic = TOPICS[key]
-    results,effect = execute(topic,sql,changes)
+def assess(topic, sql, changes, trial=None):
+    results,effect = execute(topic,sql,changes,trial=trial)
     output = {"results":results}
     if topic["practice"]:
         expected = execute(topic,topic["answer"],changes)[0][-1]
-        current = results[-1]
-        if current.get("columns") != expected["columns"]:
-            output["feedback"] = "检查最后一条查询的列名与列顺序。"
-        elif current.get("rows") != expected["rows"]:
-            output["feedback"] = "列名已匹配。检查结果的行数、内容和排序。"
-        elif not effect:
-            output["feedback"] = "显示结果匹配，请检查练习要求的数据库操作是否完成。"
-        else:
-            output["feedback"] = "本组数据验证通过。"
-        output["passed"] = output["feedback"]=="本组数据验证通过。"
+        hint = difference(results[-1],expected)
+        if not hint and not effect:
+            hint = "显示结果匹配，请检查题目要求的约束或数据库操作。"
+        output.update(passed=not hint,feedback=hint or "本组数据验证通过。")
+    return output
+
+
+def run(key,sql,changes,*,deep=False):
+    topic = TOPICS[key]
+    output = assess(topic,sql,changes)
+    if not deep or not topic["practice"]:
+        return output
+    checks = [dict(label="当前数据",passed=output["passed"],feedback=output["feedback"])]
+    for label,change,sample,trial in variants(key,TABLES):
+        try:
+            case = assess(topic,sql,sample,trial)
+            ok,hint = case["passed"],case["feedback"]
+        except (ValueError,sqlite3.Error) as exc:
+            ok,hint = False,str(exc)
+        checks.append(dict(label=label,change=change,passed=ok,feedback=hint))
+    count = sum(c["passed"] for c in checks)
+    failed = next((c for c in checks if not c["passed"]),None)
+    note = failed["label"]+" · "+failed["feedback"] if failed else "当前数据与两组补充检查均通过。"
+    output.update(checks=checks,passed=failed is None,feedback=f"深度验证 {count}/{len(checks)}　{note}")
     return output

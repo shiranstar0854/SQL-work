@@ -116,6 +116,14 @@ tr:hover td{background:#f6faf7}
 .empty svg{width:31px;height:31px;stroke-width:1.4;color:#81a694}
 #feedback{padding:10px 16px;background:#fff0d5;color:#784c0e;white-space:pre-wrap;overflow-wrap:anywhere}
 #feedback.ok{background:#e2f4e9;color:var(--green)}
+#deepCheck{background:var(--green);color:white;font-weight:600}
+#deepCheck:disabled{opacity:.55}
+#deepCheck[hidden]+#pinResult{margin-left:auto}
+#checks{padding:10px 16px;border-bottom:1px solid var(--edge);font-size:14px}
+#checks details{padding:7px 0}
+#checks summary{cursor:pointer;color:var(--green);font-weight:600}
+#checks .failed summary{color:#994112}
+#checks p{margin:6px 0;overflow-wrap:anywhere}
 .center{padding:20px}
 .footer{justify-content:space-between;padding:13px 2px;color:var(--mute);font-size:12px}
 dialog{width:min(780px,94vw);max-height:90vh;color:var(--ink);padding:0;overflow:auto}

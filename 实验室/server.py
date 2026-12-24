@@ -246,11 +246,11 @@ class Handler(BaseHTTPRequestHandler):
                 topic = {**TOPICS[body["key"]],"practice":False}
                 results,_ = execute(topic,body["sql"],body.get("changes",{}))
                 return self.send({"results":results})
-            output = run(body["key"],body["sql"],body.get("changes",{}))
+            output = run(body["key"],body["sql"],body.get("changes",{}),
+                         deep=self.path=="/api/save" or body.get("deep") is True)
             if self.path=="/api/save":
-                if output.get("passed") is False:
-                    raise ValueError("练习尚未通过，请根据提示调整后再保存。")
-                output["entry"] = save(body,output)
+                if output.get("passed") is not False:
+                    output["entry"] = save(body,output)
             self.send(output)
         except tutor.TutorError as exc:
             self.send({"error":str(exc)},502)

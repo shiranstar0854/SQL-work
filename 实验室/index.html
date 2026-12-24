@@ -112,10 +112,12 @@
   </div>
   <section class="card output">
    <div class="row head"><h2><svg><use href="#grid"/></svg>运行结果</h2><small id="rowcount"></small>
+    <button id="deepCheck" hidden title="在当前数据和两组独立样本上验证，不修改编辑器和原数据">深度验证</button>
     <button id="pinResult" disabled><svg><use href="#pin"/></svg>固定对照</button>
     <button id="record" disabled><svg><use href="#check"/></svg>记录进度</button>
    </div>
    <div id="feedback" role="status" hidden></div>
+   <section id="checks" aria-label="深度验证详情" hidden></section>
    <div id="compare"><div id="pinned" hidden></div><div id="results" aria-live="polite"></div></div>
   </section>
   <div class="row footer"><span>每次运行都会重新载入模拟数据，多条语句请用分号分隔。</span><span id="local"></span></div>

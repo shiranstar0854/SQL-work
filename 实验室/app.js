@@ -136,6 +136,8 @@ function openEditor(){
   $("hint").hidden=true;
   $("hint").textContent=dynamic?"":t.hint||"";
   $("record").hidden=dynamic;
+  $("deepCheck").hidden=dynamic||!t.practice;
+  $("record").title=t.practice?"保存前会自动完成深度验证":"";
   $("sql").value=draft?.sql??(dynamic?"":records[t.key]?.sql??baseSQL());
   $("sql").scrollTop=$("sql").scrollLeft=0;
   drawSource();
@@ -200,6 +202,7 @@ function controls(){
   for(const id of ["run","edit","reset","restoreData","history"]) $(id).disabled=busy;
   $("sql").readOnly=busy;
   $("pinResult").disabled=busy || !output;
+  $("deepCheck").disabled=busy||!$("sql").value.trim();
   $("record").disabled=busy || !output || output.passed===false;
 }
 function refresh(){
@@ -214,6 +217,20 @@ function refresh(){
   controls();
 }
 function drawOutput(){
+  const checks=$("checks");
+  checks.replaceChildren();
+  checks.hidden=!output?.checks;
+  if(output?.checks){
+    checks.append(el("small","补充检查使用独立的课程原始样本，不影响当前数据。展开查看条件。"));
+    for(const c of output.checks){
+      const item=el("details",undefined,c.passed?"":"failed");
+      item.append(el("summary",(c.passed?"✓ 通过　":"× 未通过　")+c.label));
+      if(c.change) item.append(el("p",c.change));
+      item.append(el("p",c.feedback));
+      item.open=!c.passed;
+      checks.append(item);
+    }
+  }
   $("pinned").hidden=!pinned;
   $("compare").classList.toggle("split",!!pinned);
   $("results").replaceChildren();
@@ -247,7 +264,7 @@ function renderResults(box,results){
     }else box.append(el("div",r.changed===null?"执行完成。":"影响 "+r.changed+" 行。","center"));
   }
 }
-async function execute(save=false,note="") {
+async function execute(save=false,note="",deep=false) {
   if(!current||busy) return;
   if(save&&tutor?.active) return;
   const sql=$("sql").value;
@@ -260,11 +277,11 @@ async function execute(save=false,note="") {
   controls();status();drawOutput();
   try{
     const data=await api(tutor?.active?"explore":save&&!online?"save":"run",
-      {key:current.key,sql,changes,note:online?"":note});
+      {key:current.key,sql,changes,note:online?"":note,deep:deep||save});
     output={...data,sql};
     if(save){
+      if(data.passed===false) return status(data.feedback+" 暂未保存。");
       if(online){
-        if(data.passed===false) return status(data.feedback);
         data.entry={key:current.key,title:current.title,sql,note,date:new Date().toISOString(),
           edited:!!Object.keys(changes).length,passed:data.passed??null};
         try{
@@ -379,6 +396,7 @@ $("sql").onkeydown=e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();execute();}
 };
 $("run").onclick=()=>execute();
+$("deepCheck").onclick=()=>execute(false,"",true);
 $("reset").onclick=()=>{$("sql").value=baseSQL();refresh();$("sql").focus();};
 $("pinResult").onclick=()=>{pinned=output;drawOutput();};
 $("record").onclick=capture;
