@@ -190,13 +190,13 @@ def reduce_case(data, kind, evaluate, until):
     return data,False
 
 
-def verify(output, key, sql, base, changes, evaluate, failure, until):
+def verify(output, key, sql, base, changes, evaluate, failure, until, *, samples=None):
     """Keep the three original checks separate. Stop searching at the first witness."""
     dynamic = []
     output["dynamic"] = dynamic
     if not failure:
         current = {name:changes.get(name,rows) for name,rows in base.items()}
-        for label,sample in scenarios(key,base,sql,current):
+        for label,sample in (scenarios(key,base,sql,current) if samples is None else samples):
             try:
                 case = evaluate(sample)
             except (ValueError,sqlite3.Error) as exc:
@@ -207,8 +207,10 @@ def verify(output, key, sql, base, changes, evaluate, failure, until):
                 failure = item,sample,case.get("mismatch")
                 break
     if not failure:
+        n = len(output["checks"])
+        extra = f" · 动态 {len(dynamic)}/{len(dynamic)}" if dynamic else ""
         output.update(passed=True,verdict="clear",
-                      feedback=f"基础 3/3 · 动态 {len(dynamic)}/{len(dynamic)}　已测样本中未发现反例。")
+                      feedback=f"基础 {n}/{n}{extra}　已测样本中未发现反例。")
         return
     item,sample,kind = failure
     output.update(passed=False,verdict="found" if kind else "error",
@@ -218,10 +220,14 @@ def verify(output, key, sql, base, changes, evaluate, failure, until):
     output["witness"] = witness
     if kind:
         try:
-            smaller,complete = reduce_case(data,kind,evaluate,until)
+            smaller,complete = data,False
+            if key[:2] not in ("07","08","09","10","11") and "staff" not in data:
+                smaller,complete = reduce_case(data,kind,evaluate,until)
             # Never claim a smaller witness unless it still reproduces the failure.
-            if evaluate(smaller).get("mismatch")==kind:
+            result = evaluate(smaller)
+            if result.get("mismatch")==kind:
                 witness.update(data=smaller,complete=complete)
+                witness["baseline"] = dict(results=result["results"],passed=False,feedback=result["feedback"])
         except (TimeoutError,ValueError,sqlite3.Error):
             # Reduction is optional. The full failed input is already a witness.
             pass

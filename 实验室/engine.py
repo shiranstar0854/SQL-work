@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 from checks import difference, variants
 import counterexamples as examples
+import operation_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAPTERS = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "课程").glob("*.json"))]
@@ -121,7 +122,7 @@ def check_effect(db, chapter, actions, trial=None):
     return True
 
 
-def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
+def execute(topic, sql, changes, *, trial=None, observed=None, until=None, inspection=None):
     if until is not None and time.monotonic()>=until:
         raise TimeoutError
     if not isinstance(sql, str) or not 1 <= len(sql.strip()) <= 6000:
@@ -150,11 +151,14 @@ def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
             budget -= 1
             return budget <= 0 or time.monotonic() > deadline
         db.set_progress_handler(stop,1000)
-        results = []
+        results,steps,timeline = [],[],[]
+        key = topic["key"]
+        track = key.startswith("09.") and (inspection is not None or topic["practice"])
         for i, statement in enumerate(statements(sql),1):
             if i > 16:
                 raise ValueError("请一次运行不超过 16 条语句。")
             try:
+                before = db.total_changes
                 cursor = db.execute(statement)
                 if cursor.description:
                     data = cursor.fetchmany(101)
@@ -163,6 +167,12 @@ def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
                     results.append(dict(columns=[d[0] for d in cursor.description],rows=data,number=i))
                 elif cursor.rowcount >= 0:
                     results.append(dict(changed=cursor.rowcount,number=i))
+                if track and db.total_changes!=before:
+                    probe = "SELECT * FROM books" if key=="09.02" else "SELECT customer_id,balance FROM customers"
+                    steps.append((db.in_transaction,db.execute(probe).fetchmany(101)))
+                    timeline.append(f"第 {i} 条写入 · "+("事务内" if db.in_transaction else "事务外"))
+                elif track and cursor.description:
+                    timeline.append(f"第 {i} 条查询 · "+("事务内" if db.in_transaction else "事务外"))
             except sqlite3.Error as exc:
                 if until is not None and getattr(exc,"sqlite_errorcode",None)==sqlite3.SQLITE_INTERRUPT:
                     raise TimeoutError from exc
@@ -171,17 +181,33 @@ def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
             results.append({"changed":None,"number":1})
         if len(json.dumps(results,ensure_ascii=False)) > 250000:
             raise ValueError("输出过大，请减少列数或行数。")
+        if observed is not None:
+            observed.update(actions)
+        if inspection is not None:
+            if track:
+                inspection["timeline"] = timeline
+            try:
+                inspection["issue"] = operation_checks.check(db,key,actions.copy(),results,steps)
+            except sqlite3.Error as exc:
+                if getattr(exc,"sqlite_errorcode",None)==sqlite3.SQLITE_INTERRUPT:
+                    raise TimeoutError from exc
+                inspection["issue"] = "请检查实际建立的表、字段和操作对象是否符合要求。"
         db.set_authorizer(None)
         effect = True
         if topic["practice"]:
             effect = check_effect(db,topic["key"][:2],actions,trial)
+            if key=="09.04":
+                effect = effect and bool(steps) and all(inside for inside,_ in steps)
             if topic["key"][:2] in ("08","09","11"):
                 statement = {"08":"SELECT id,status FROM orders ORDER BY id",
                              "09":"SELECT customer_id,balance FROM customers ORDER BY customer_id",
                              "11":"SELECT * FROM client_city ORDER BY customer_id"}[topic["key"][:2]]
                 effect = effect and db.execute(statement).fetchmany(101)==results[-1].get("rows")
-        if observed is not None:
-            observed.update(actions)
+                if key=="11.04" and effect:
+                    db.set_authorizer(authorize)
+                    db.execute("UPDATE customers SET city=CASE WHEN city='宁波' THEN '嘉兴' ELSE '宁波' END")
+                    effect = db.execute(statement).fetchmany(101)==db.execute(
+                        "SELECT customer_id,city FROM customers ORDER BY customer_id").fetchmany(101)
         return results,effect
     finally:
         db.close()

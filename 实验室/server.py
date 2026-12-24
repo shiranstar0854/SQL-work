@@ -17,7 +17,7 @@ from urllib.request import urlopen
 from urllib.parse import urlsplit
 
 from engine import ROOT, CHAPTERS, TOPICS, TABLES, run
-from challenges import explore
+from challenges import explore, GOALS
 import tutor
 
 HERE = Path(__file__).resolve().parent
@@ -121,6 +121,9 @@ def catalogue(online=False):
     chapters = []
     for ch in CHAPTERS:
         topics = [{k:v for k,v in t.items() if k!="answer"} for t in ch["topics"]]
+        for t in topics:
+            if not t["practice"]:
+                t["goal"] = GOALS[t["key"]]
         chapters.append({**ch,"topics":topics})
     if online:
         return {"lesson":"sql-workspace","home":"sql-home-v1","version":sqlite3.sqlite_version,
@@ -243,7 +246,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
-                return self.send(explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge")))
+                return self.send(explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge"),
+                                         deep=body.get("deep") is True,replay=body.get("replay") is True))
             output = run(body["key"],body["sql"],body.get("changes",{}),
                          replay=self.path=="/api/run" and body.get("replay") is True,
                          deep=self.path=="/api/save" or body.get("deep") is True)

@@ -2,9 +2,12 @@
 import re
 import secrets
 import sqlite3
+import time
 
 from checks import difference
-from engine import TOPICS, execute, run
+from engine import TABLES, TOPICS, execute, run
+import counterexamples as examples
+from lesson_cases import samples
 
 # These describe the required result shape of the lesson's existing starter.
 # DeepSeek asks the open-ended business question using the current data.
@@ -48,9 +51,9 @@ GOALS = {
     "06.04":"按日期、编号升序累计全平台订单，输出日期、金额、累计金额。",
     "06.05":"按日期、编号升序，列出订单号、金额、当前行止的末笔金额和全周期末笔金额。",
     "06.06":"按用户找连续登录区间，输出用户号、开始日、结束日、天数，同日只算一次。",
-    "07.01":"建立 accounts，给客户 1 登记 A001、A002 两个账户，列出账号和客户号。",
-    "07.02":"建立 claims，登记 F01、远山，省略金额并默认 0，列出单号、供应商、金额。",
-    "07.03":"为订单 101 登记两条分录，行号 1、2，金额 60、40，列出订单号、行号和金额。",
+    "07.01":"建立 accounts，account_no 唯一，customer_id 引用有效客户。给客户 1 登记 A001、A002，列出账号和客户号。",
+    "07.02":"建立 claims，code 唯一、vendor 非空、amount 非负且默认 0。登记 F01、远山，省略金额，列出单号、供应商、金额。",
+    "07.03":"建立 lines，order_id 引用订单，与 line_no 联合唯一。为 101 登记两行，行号 1、2，amount 为 60、40，依次列出这三列。",
     "07.04":"先查询 vendor、amount，再将 vendor 重命名为 supplier 并查询两列，使用实际表头。",
     "08.01":"为远山纸业、启辰运输分别补录 960、2800，列出全部供应商、金额。",
     "08.02":"把待付订单改为已付，分别列出更新前和更新后的订单号、状态。",
@@ -65,7 +68,7 @@ GOALS = {
     "10.04":"为订单日期建索引，先用月份函数再用日期范围查 2026 年 12 月订单号，输出两份计划。",
     "11.01":"建立已付订单视图，先查订单号和金额，把 101 改成取消后再查一次。",
     "11.02":"先通过视图列出姓名首字加「＊」和城市，再列出原表姓名与城市。",
-    "11.03":"建立更新状态的审计触发器，将 103 号订单改为已付，列出被记录的订单号、旧状态、新状态。",
+    "11.03":"用状态更新触发器写入 audit 表的 order_id、previous、current。将 103 改为已付，列出订单号、旧状态、新状态。",
     "12.01":"按编号全量对账，列出编号、银行金额、总账金额和类别（银行缺失、总账缺失、金额不符、一致）。",
     "12.02":"列出部门、预算、支出、执行率百分数（保留一位小数，零预算留空），按执行率降序。",
     "12.03":"逐张凭证列出编号和借方减贷方的净额。",
@@ -156,20 +159,41 @@ def plan_shape(result):
     return shapes
 
 
-def explore(key, sql, changes, code=None):
+def explore(key, sql, changes, code=None, *, deep=False, replay=False):
     topic = TOPICS[key]
     if code is None:
         return {"results":execute({**topic,"practice":False},sql,changes)[0]}
     _,reference = rule(key,code)
     if topic["practice"]:
-        return run(key,sql,changes,deep=True)
+        return run(key,sql,changes,deep=not replay,replay=replay)
+    until = time.monotonic()+examples.DEEP_SECONDS
+    def evaluate(data):
+        return grade(topic,sql,data,code,reference,until,replay)
+    output = {"results":[]}
+    try:
+        output = evaluate(changes)
+        if deep and not replay and output.get("passed") is not None:
+            item = dict(label="当前数据",passed=output["passed"],feedback=output["feedback"])
+            output["checks"] = [item]
+            failure = None if item["passed"] else (item,changes,output["mismatch"])
+            base = {name:TABLES[name]["rows"] for name in topic["tables"]}
+            examples.verify(output,key,sql,base,changes,evaluate,failure,until,samples=samples(key,base))
+    except TimeoutError:
+        output.update(passed=False,verdict="incomplete",feedback="已达到验证时间或计算上限，验证未完成。")
+    return output
+
+
+def grade(topic,sql,changes,code,reference,until,replay):
+    key = topic["key"]
     actions = set()
-    results = execute(topic,sql,changes,observed=actions)[0]
+    inspection = {}
+    results = execute(topic,sql,changes,observed=actions,until=until,inspection=inspection)[0]
     actual = [r for r in results if "rows" in r]
     try:
-        expected = [r for r in execute(topic,reference,changes)[0] if "rows" in r]
+        expected = [r for r in execute(topic,reference,changes,until=until)[0] if "rows" in r]
     except (ValueError,sqlite3.Error):
-        return dict(results=results,feedback="样本变动后无法核对这道题，请检查数据或换题。")
+        return dict(results=results,passed=None,feedback="样本变动后无法核对这道题，请检查数据或换题。")
+    evidence = {}
     if len(actual)!=len(expected):
         hint = f"需要 {len(expected)} 组查询结果，本次得到 {len(actual)} 组。"
     else:
@@ -182,6 +206,14 @@ def explore(key, sql, changes, code=None):
                 ordered = key in ORDERED or code in ("01.08/alt","02.01/alt")
                 hint = difference(a,b,ordered=ordered,headers=key in HEADERS)
             if hint:
+                if not key.startswith("10."):
+                    if key not in HEADERS and len(a["columns"])==len(b["columns"]):
+                        a = {**a,"columns":b["columns"]}
+                    kind = examples.category(a,b)
+                    evidence["mismatch"] = f"{i}/{kind}"
+                    if replay:
+                        evidence["difference"] = examples.first_difference(a,b)
+                        evidence["difference"]["label"] = f"第 {i} 组 · "+evidence["difference"]["label"]
                 hint = f"第 {i} 组 · "+hint
                 break
     required = OPERATIONS.get(key,[])
@@ -190,6 +222,11 @@ def explore(key, sql, changes, code=None):
     for op,name in required:
         if not hint and not any(a==op and (not name or (arg or "").lower()==name.lower()) for a,arg in actions):
             hint = "输出相符，但缺少要求的数据库操作，请检查操作对象和执行步骤。"
-    scope = "计划特征" if key.startswith("10.") else "查询结果"
+    hint = hint or inspection["issue"]
+    if hint and not evidence:
+        evidence["mismatch"] = "operation" if required else "groups"
+    if "timeline" in inspection:
+        evidence["timeline"] = inspection["timeline"]
+    scope = "计划特征" if key.startswith("10.") else "核对项"
     return dict(results=results,passed=not hint,
-                feedback=hint or f"当前样本的{scope}符合要求。具体操作和解释留待核对。")
+                feedback=hint or f"当前样本的{scope}符合要求。",**evidence)
