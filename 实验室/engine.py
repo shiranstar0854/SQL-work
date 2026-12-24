@@ -4,6 +4,7 @@ import sqlite3
 import time
 from pathlib import Path
 from checks import difference, variants
+import counterexamples as examples
 
 ROOT = Path(__file__).resolve().parents[1]
 CHAPTERS = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / "课程").glob("*.json"))]
@@ -120,7 +121,9 @@ def check_effect(db, chapter, actions, trial=None):
     return True
 
 
-def execute(topic, sql, changes, *, trial=None, observed=None):
+def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
+    if until is not None and time.monotonic()>=until:
+        raise TimeoutError
     if not isinstance(sql, str) or not 1 <= len(sql.strip()) <= 6000:
         raise ValueError("请输入不超过 6000 字的 SQL。")
     if not isinstance(changes,dict):
@@ -139,6 +142,8 @@ def execute(topic, sql, changes, *, trial=None, observed=None):
             return authorize(action,first,second,schema,source)
         db.set_authorizer(guard)
         deadline = time.monotonic()+1.2
+        if until is not None:
+            deadline = min(deadline,until)
         budget = 1000
         def stop():
             nonlocal budget
@@ -159,6 +164,8 @@ def execute(topic, sql, changes, *, trial=None, observed=None):
                 elif cursor.rowcount >= 0:
                     results.append(dict(changed=cursor.rowcount,number=i))
             except sqlite3.Error as exc:
+                if until is not None and getattr(exc,"sqlite_errorcode",None)==sqlite3.SQLITE_INTERRUPT:
+                    raise TimeoutError from exc
                 raise ValueError(f"第 {i} 条语句 · {exc}") from exc
         if not results:
             results.append({"changed":None,"number":1})
@@ -180,12 +187,14 @@ def execute(topic, sql, changes, *, trial=None, observed=None):
         db.close()
 
 
-def assess(topic, sql, changes, trial=None):
-    results,effect = execute(topic,sql,changes,trial=trial)
+def assess(topic, sql, changes, trial=None, until=None):
+    results,effect = execute(topic,sql,changes,trial=trial,until=until)
     output = {"results":results}
     if topic["practice"]:
-        expected = execute(topic,topic["answer"],changes)[0][-1]
+        expected = execute(topic,topic["answer"],changes,until=until)[0][-1]
         hint = difference(results[-1],expected)
+        if hint and topic["key"] in examples.SUPPORTED:
+            output["mismatch"] = examples.category(results[-1],expected)
         if not hint and not effect:
             hint = "显示结果匹配，请检查题目要求的约束或数据库操作。"
         output.update(passed=not hint,feedback=hint or "本组数据验证通过。")
@@ -194,19 +203,34 @@ def assess(topic, sql, changes, trial=None):
 
 def run(key,sql,changes,*,deep=False):
     topic = TOPICS[key]
-    output = assess(topic,sql,changes)
     if not deep or not topic["practice"]:
-        return output
-    checks = [dict(label="当前数据",passed=output["passed"],feedback=output["feedback"])]
-    for label,change,sample,trial in variants(key,TABLES):
-        try:
-            case = assess(topic,sql,sample,trial)
-            ok,hint = case["passed"],case["feedback"]
-        except (ValueError,sqlite3.Error) as exc:
-            ok,hint = False,str(exc)
-        checks.append(dict(label=label,change=change,passed=ok,feedback=hint))
-    count = sum(c["passed"] for c in checks)
-    failed = next((c for c in checks if not c["passed"]),None)
-    note = failed["label"]+" · "+failed["feedback"] if failed else "当前数据与两组补充检查均通过。"
-    output.update(checks=checks,passed=failed is None,feedback=f"深度验证 {count}/{len(checks)}　{note}")
+        return assess(topic,sql,changes)
+    until = time.monotonic()+examples.DEEP_SECONDS
+    def evaluate(data,trial=None):
+        return assess(topic,sql,data,trial,until)
+
+    checks = []
+    output = {"results":[],"checks":checks}
+    try:
+        output.update(evaluate(changes))
+        checks.append(dict(label="当前数据",passed=output["passed"],feedback=output["feedback"]))
+        failure = None if output["passed"] else (checks[0],changes,output.get("mismatch"))
+        for label,change,sample,trial in variants(key,TABLES):
+            try:
+                case = evaluate(sample,trial)
+            except (ValueError,sqlite3.Error) as exc:
+                case = dict(passed=False,feedback=str(exc))
+            item = dict(label=label,change=change,passed=case["passed"],feedback=case["feedback"])
+            checks.append(item)
+            if not failure and not item["passed"]:
+                failure = (item,sample,case.get("mismatch"))
+        if key in examples.SUPPORTED:
+            base = {name:TABLES[name]["rows"] for name in topic["tables"]}
+            examples.verify(output,key,sql,base,evaluate,failure,until)
+        else:
+            count = sum(c["passed"] for c in checks)
+            note = failure[0]["label"]+" · "+failure[0]["feedback"] if failure else "当前数据与两组补充检查均通过。"
+            output.update(passed=not failure,feedback=f"深度验证 {count}/{len(checks)}　{note}")
+    except TimeoutError:
+        output.update(passed=False,verdict="incomplete",feedback="已达到验证时间或计算上限，验证未完成。请简化查询后重试。")
     return output
