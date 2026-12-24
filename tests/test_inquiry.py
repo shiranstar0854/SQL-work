@@ -92,8 +92,8 @@ class InquiryTests(unittest.TestCase):
             body.update(mode="review",message="")
             with self.assertRaises(ValueError):
                 tutor.chat(body)
-            body.update(sql="SELECT amount*3/1000,amount*3/1000.0 FROM invoices",
-                        result=json.dumps({"lastResults":[{"firstRows":[[24,24.369]]}]}))
+            body.update(sql="SELECT vendor,amount*3/1000,amount*3/1000.0 FROM invoices",
+                        result=json.dumps({"lastResults":[{"columns":["vendor","a","b"],"firstRows":[["乙",24,24.369]]}]}))
             tutor.chat(body)
             dialogue = model.call_args.args[0]
             self.assertIn(tutor.AFTER_RUN,dialogue[0]["content"])
@@ -102,8 +102,8 @@ class InquiryTests(unittest.TestCase):
 
     def test_incomplete_evidence_is_feedback_not_a_dialogue_gate(self):
         sql = engine.TOPICS["02.01"]["sql"]
-        rows = engine.run("02.01",sql,{})["results"][0]["rows"]
-        result = json.dumps({"lastResults":[{"firstRows":rows}]})
+        group = engine.run("02.01",sql,{})["results"][0]
+        result = json.dumps({"lastResults":[{"columns":group["columns"],"firstRows":group["rows"]}]})
         probe = inquiry.contrast("02.01",{})
         self.assertFalse(tutor.run_evidence("02.01",sql,result,probe))
         for query,preview in [("SELECT 1",result),(sql,"syntax error"),
@@ -120,8 +120,8 @@ class InquiryTests(unittest.TestCase):
                     changes={"invoices":[["甲",9347]]},
                     history=[dict(role="assistant",content="上一次语法错误")])
         probe = inquiry.contrast(body["key"],body["changes"])
-        rows = engine.run(body["key"],body["sql"],body["changes"])["results"][0]["rows"]
-        body["result"] = json.dumps({"lastResults":[{"firstRows":rows}]},ensure_ascii=False)
+        group = engine.run(body["key"],body["sql"],body["changes"])["results"][0]
+        body["result"] = json.dumps({"lastResults":[{"columns":group["columns"],"firstRows":group["rows"]}]},ensure_ascii=False)
         dialogue = tutor.messages(body,probe)
         self.assertIn("上一次语法错误",dialogue[-2]["content"])
         self.assertIn(body["result"],dialogue[-1]["content"])

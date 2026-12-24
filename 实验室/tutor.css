@@ -7,6 +7,8 @@
 #inspectSQL:disabled{color:#84988d;background:#f0f4f2}
 #reviewStatus:not(:empty){padding:0 17px 12px;color:#496556;font-size:13px}
 .runbar{flex-wrap:wrap}
+#challenge{margin:10px 0;padding:11px 14px;border-radius:9px;background:#edf6f1;color:#154c3e;line-height:1.65;overflow-wrap:anywhere}
+#challenge b{color:var(--green);margin-right:12px}
 .sql-diff{border:1px solid var(--edge);border-radius:8px;margin:10px 0;overflow:auto;max-height:46vh}
 .sql-diff>div{display:grid;grid-template-columns:38px 20px 1fr;font:14px/1.65 var(--mono);padding:3px 6px}
 .sql-diff span{user-select:none;text-align:center}

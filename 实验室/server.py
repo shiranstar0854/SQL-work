@@ -16,7 +16,8 @@ from threading import Lock
 from urllib.request import urlopen
 from urllib.parse import urlsplit
 
-from engine import ROOT, CHAPTERS, TOPICS, TABLES, run, execute
+from engine import ROOT, CHAPTERS, TOPICS, TABLES, run
+from challenges import explore
 import tutor
 
 HERE = Path(__file__).resolve().parent
@@ -242,10 +243,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
-                # Dynamic exercises have no fixed reference answer or progress event.
-                topic = {**TOPICS[body["key"]],"practice":False}
-                results,_ = execute(topic,body["sql"],body.get("changes",{}))
-                return self.send({"results":results})
+                return self.send(explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge")))
             output = run(body["key"],body["sql"],body.get("changes",{}),
                          deep=self.path=="/api/save" or body.get("deep") is True)
             if self.path=="/api/save":

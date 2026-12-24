@@ -149,6 +149,8 @@ function createTutor(config){
   }
 
   function render(){
+    $("challenge").hidden=!session.challenge;
+    $("goal").textContent=session.challenge?.goal||"";
     const log=$("dialogue");
     log.replaceChildren();
     if(!session.messages.length){
@@ -171,8 +173,26 @@ function createTutor(config){
     const preview=groups.slice(-4).map(r=>r.rows?
       {statement:r.number,columns:r.columns,count:r.rows.length,firstRows:r.rows.slice(0,8)}:
       {statement:r.number,changed:r.changed});
-    const summary=JSON.stringify({passed:output.passed,feedback:output.feedback,totalStatements:groups.length,lastResults:preview});
-    return summary.length>3500?summary.slice(0,3450)+"…（节选）":summary;
+    if(current.key==="02.01"){
+      const invoices=changes.invoices||tables.invoices.rows;
+      const sample=invoices.find(([,v])=>Number.isInteger(v)&&v*3%1000!==0);
+      if(sample) for(const [i,r] of groups.slice(-4).entries()){
+        const fields=r.columns?.map(c=>c.toLowerCase());
+        if(!fields?.includes("vendor")) continue;
+        const index=r.rows.findIndex(row=>row[fields.indexOf("vendor")]===sample[0]&&
+          (!fields.includes("amount")||row[fields.indexOf("amount")]===sample[1]));
+        if(index>=8) preview[i].focusRow=r.rows[index];
+      }
+    }
+    // Keep the JSON parseable. Remove whole rows, then older groups, never cut a string.
+    const info={passed:output.passed,feedback:output.feedback,totalStatements:groups.length,lastResults:preview};
+    while(JSON.stringify(info).length>3500){
+      const largest=preview.filter(r=>r.firstRows?.length).sort((a,b)=>b.firstRows.length-a.firstRows.length)[0];
+      if(largest) largest.firstRows.pop();
+      else if(preview.length>1) preview.shift();
+      else return JSON.stringify({totalStatements:groups.length,lastResults:[],feedback:"输出列过长，无法展示。"});
+    }
+    return JSON.stringify(info);
   }
   function update(){
     inspect.disabled=busy||reviewing||!$("sql").value.trim()||!!(active&&session?.pending);
@@ -248,7 +268,8 @@ function createTutor(config){
     const version=s.version;
     const body={key:s.topic,mode,message,changes:s.changes,dataChanged:s.dataChanged,
       history:history.slice(-10).map(m=>({role:m.role,content:m.content}))};
-    if(mode!=="new"){
+    if(mode==="new") body.previousChallenge=s.challenge?.id;
+    else{
       body.task=s.task;
       body.sql=s.sql;
       body.result=resultSummary();
@@ -266,7 +287,8 @@ function createTutor(config){
       s.dataChanged=false;
       if(mode==="new"){
         if(s===session) revision++;
-        s.task=data.reply;
+        s.challenge=data.challenge;
+        s.task=data.challenge?data.challenge.goal+"\n思考题："+data.reply:data.reply;
         s.messages=[];
         s.previous.push({role:"assistant",content:data.reply});
         s.previous=s.previous.slice(-4);
@@ -274,7 +296,7 @@ function createTutor(config){
       const note=mode==="review"?"请点评本次运行。"+message:message;
       if(note) s.messages.push({role:"user",content:note});
       s.messages.push({role:"assistant",content:data.reply,local:data.local});
-      s.status=data.local?"已保留实验提示，解法留给你验证。":"";
+      s.status=data.local?"本轮使用实验室提示。":"";
       if(mode==="new"&&s.sql.trim()){
         s.status="编辑器保留了之前的草稿，请按新题意修改后重新运行。";
         if(s===session&&active&&!busy){pinned=null;refresh();}
@@ -309,5 +331,5 @@ function createTutor(config){
     render();
     showSuggestions();
   }
-  return {get active(){return active;},open,update,remember};
+  return {get active(){return active;},get challenge(){return session?.challenge?.id;},open,update,remember};
 }

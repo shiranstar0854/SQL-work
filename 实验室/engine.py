@@ -120,7 +120,7 @@ def check_effect(db, chapter, actions, trial=None):
     return True
 
 
-def execute(topic, sql, changes, *, trial=None):
+def execute(topic, sql, changes, *, trial=None, observed=None):
     if not isinstance(sql, str) or not 1 <= len(sql.strip()) <= 6000:
         raise ValueError("请输入不超过 6000 字的 SQL。")
     if not isinstance(changes,dict):
@@ -173,6 +173,8 @@ def execute(topic, sql, changes, *, trial=None):
                              "09":"SELECT customer_id,balance FROM customers ORDER BY customer_id",
                              "11":"SELECT * FROM client_city ORDER BY customer_id"}[topic["key"][:2]]
                 effect = effect and db.execute(statement).fetchmany(101)==results[-1].get("rows")
+        if observed is not None:
+            observed.update(actions)
         return results,effect
     finally:
         db.close()

@@ -277,7 +277,8 @@ async function execute(save=false,note="",deep=false) {
   controls();status();drawOutput();
   try{
     const data=await api(tutor?.active?"explore":save&&!online?"save":"run",
-      {key:current.key,sql,changes,note:online?"":note,deep:deep||save});
+      {key:current.key,sql,changes,note:online?"":note,deep:deep||save,
+       challenge:tutor?.active?tutor.challenge:undefined});
     output={...data,sql};
     if(save){
       if(data.passed===false) return status(data.feedback+" 暂未保存。");
@@ -358,7 +359,8 @@ function capture(){
   note.placeholder="我观察到……因为……（选填）";
   const tools=el("div",undefined,"row");
   tools.append(button(online?"保存到此浏览器":"保存到本机",()=>{$("modal").close();execute(true,note.value.trim());},"primary"));
-  body.append(el("p",(online?"记录仅保存在当前浏览器，清除站点数据后将丢失。":"保存当前 SQL 和观察记录。")+"记录进度不会自动标记为掌握。"),note,tools);
+  const check=current.practice?"保存前会自动深度验证，三组均通过才记录。":"";
+  body.append(el("p",check+(online?"记录仅保存在当前浏览器，清除站点数据后将丢失。":"保存当前 SQL 和观察记录。")+"记录进度不会自动标记为掌握。"),note,tools);
   note.focus();
 }
 function showHistory(){

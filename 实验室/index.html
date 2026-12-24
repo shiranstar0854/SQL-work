@@ -81,6 +81,7 @@
      <button id="suggestToggle" aria-pressed="false" aria-controls="suggestions">开启章节推荐</button>
     </div>
     <div id="suggestions" aria-live="polite" hidden></div>
+    <div id="challenge" hidden><b>核对要求</b><span id="goal"></span></div>
     <div id="dialogue" role="log" aria-label="本节对话"></div>
     <div id="tutorStatus" role="status"></div>
     <div class="row compose">
@@ -90,7 +91,7 @@
     <div class="row tutor-actions">
      <button id="newQuestion">出一道题</button>
      <button id="reviewRun" disabled>点评本次运行</button>
-     <small>动态题与对话仅保留在本页，不计入原题判分。</small>
+     <small>出题后运行即可核对指定输出。对话与动态题只保留在本页，不计入原题进度。</small>
     </div>
     <details><summary>发送范围与费用</summary>
      出题、对话、点评和 SQL 诊断按用量计费。开启章节推荐后，首次进入每个小节时会请求一组问题，可随时关闭。请求按需发送主题、题目、表结构、每表前 8 行模拟数据、近期对话、草稿和运行摘要。请勿输入真实客户资料。
