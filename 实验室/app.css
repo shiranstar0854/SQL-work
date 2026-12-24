@@ -131,6 +131,7 @@ tr:hover td{background:#f6faf7}
 .witness{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px;background:#f1f7f3;border-radius:10px}
 .witness small{display:block;margin-top:4px}
 .replay .caption{margin:10px 0 5px;border-radius:6px}
+.replay .swipe{display:none;margin-left:auto;font-weight:400}
 .replay .scroll{max-height:220px}
 #body .replay textarea{font:14px/1.6 var(--mono);min-height:115px}
 .replay-status:not(:empty){padding:10px 12px;background:#f1f7f3;margin:14px 0 6px;border-radius:8px;overflow-wrap:anywhere}
@@ -139,6 +140,7 @@ tr:hover td{background:#f6faf7}
 .replay details{padding:8px 0;overflow-wrap:anywhere;font:14px/1.8 var(--mono)}
 .replay summary{font:600 14px/1.8 "Microsoft YaHei UI",sans-serif;color:var(--green);cursor:pointer}
 @media(max-width:570px){
+ .replay .swipe{display:block}
  #body .replay .row{display:grid;grid-template-columns:1fr 1fr}
  #body .replay .row button{width:100%}
  .witness button{width:100%}

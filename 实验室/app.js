@@ -253,7 +253,7 @@ function drawChecks(){
   checks.append(items);
   const note=verdict==="incomplete"?"未完成的检查不会记为通过。":
     witness?"遇到首个问题后停止扩展。下方保留当前数据的运行结果。":
-    "补充检查使用独立课程样本，不改动当前数据。展开查看条件。";
+    "补充检查使用独立副本，不改动当前数据。展开查看条件。";
   checks.append(el("small",note));
 }
 function drawOutput(){
@@ -384,7 +384,9 @@ function replayCase(witness){
           input.value===String(rows[n][i]??"NULL")?rows[n][i]:cellValue(input,spec,i)));
       });
       wrap.append(table);
-      form.append(el("div",name+" · "+rows.length+" 行","caption"),wrap);
+      const title=el("div",name+" · "+rows.length+" 行","caption");
+      title.append(el("small","左右滑动查看各列","swipe"));
+      form.append(title,wrap);
     }
   }
   function clear(){
