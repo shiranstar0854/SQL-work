@@ -245,6 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/explore":
                 return self.send(explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge")))
             output = run(body["key"],body["sql"],body.get("changes",{}),
+                         replay=self.path=="/api/run" and body.get("replay") is True,
                          deep=self.path=="/api/save" or body.get("deep") is True)
             if self.path=="/api/save":
                 if output.get("passed") is not False:

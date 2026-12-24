@@ -140,6 +140,16 @@ def category(actual, expected):
     return "order" if Counter(rows)==Counter(target) else "values"
 
 
+def first_difference(actual, expected):
+    """For an explicit replay, return just the first differing output, never SQL."""
+    if actual.get("columns")!=expected["columns"]:
+        return dict(label="列名与顺序",actual=actual.get("columns"),expected=expected["columns"])
+    rows,target = actual["rows"],expected["rows"]
+    index = next((i for i,(a,b) in enumerate(zip(rows,target)) if a!=b),min(len(rows),len(target)))
+    return dict(label=f"第 {index+1} 行",actual=rows[index] if index<len(rows) else None,
+                expected=target[index] if index<len(target) else None)
+
+
 def reduce_case(data, kind, evaluate, until):
     """Greedy row removal. Keep each table runnable and preserve the type of failure."""
     calls = 0

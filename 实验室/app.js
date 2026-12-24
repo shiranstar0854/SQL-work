@@ -201,7 +201,7 @@ function controls(){
   if(tutor) tutor.update();
   for(const id of ["run","edit","reset","restoreData","history"]) $(id).disabled=busy;
   $("sql").readOnly=busy;
-  $("pinResult").disabled=busy || !output;
+  $("pinResult").disabled=busy || !output?.results.length;
   $("deepCheck").disabled=busy||!$("sql").value.trim();
   $("record").disabled=busy || !output || output.passed===false;
 }
@@ -216,21 +216,48 @@ function refresh(){
   drawOutput();
   controls();
 }
-function drawOutput(){
+function drawChecks(){
   const checks=$("checks");
   checks.replaceChildren();
   checks.hidden=!output?.checks;
-  if(output?.checks){
-    checks.append(el("small","补充检查使用独立的课程原始样本，不影响当前数据。展开查看条件。"));
-    for(const c of output.checks){
-      const item=el("details",undefined,c.passed?"":"failed");
-      item.append(el("summary",(c.passed?"✓ 通过　":"× 未通过　")+c.label));
-      if(c.change) item.append(el("p",c.change));
-      item.append(el("p",c.feedback));
-      item.open=!c.passed;
-      checks.append(item);
-    }
+  if(!output?.checks) return;
+  const {witness,dynamic,verdict}=output;
+  if(witness){
+    const card=el("div",undefined,"witness");
+    const info=el("div");
+    const rows=Object.values(witness.data).reduce((n,list)=>n+list.length,0);
+    info.append(el("strong",witness.label),el("small",
+      (rows<witness.before?"从 "+witness.before+" 行缩减至 "+rows+" 行":"可复测样本 · "+rows+" 行")+
+      "　"+Object.keys(witness.data).join(" + ")));
+    card.append(info,button("进入反例实验",()=>replayCase(witness),"primary"));
+    checks.append(card);
   }
+  const items=el("div",undefined,"check-list");
+  for(const c of output.checks){
+    const item=el("details",undefined,c.passed?"":"failed");
+    item.append(el("summary",(c.passed?"✓ ":"× ")+c.label));
+    if(c.change) item.append(el("p",c.change));
+    item.append(el("p",c.feedback));
+    item.open=!c.passed&&!witness;
+    items.append(item);
+  }
+  if(dynamic?.length){
+    const group=el("details",undefined,dynamic.at(-1).passed?"":"failed");
+    group.append(el("summary","动态检查　"+dynamic.filter(c=>c.passed).length+"/"+dynamic.length));
+    for(const c of dynamic){
+      group.append(el("div",(c.passed?"✓ ":"× ")+c.label,c.passed?"":"issue"));
+      if(!c.passed) group.append(el("small",c.feedback));
+    }
+    items.append(group);
+  }
+  checks.append(items);
+  const note=verdict==="incomplete"?"未完成的检查不会记为通过。":
+    witness?"遇到首个问题后停止扩展。下方保留当前数据的运行结果。":
+    "补充检查使用独立课程样本，不改动当前数据。展开查看条件。";
+  checks.append(el("small",note));
+}
+function drawOutput(){
+  drawChecks();
   $("pinned").hidden=!pinned;
   $("compare").classList.toggle("split",!!pinned);
   $("results").replaceChildren();
@@ -242,9 +269,9 @@ function drawOutput(){
     $("pinned").append(bar,el("pre",pinned.sql,"outsql"));
     renderResults($("pinned"),pinned.results);
   }
-  if(!output){
+  if(!output?.results.length){
     const blank=el("div",undefined,"empty");
-    blank.append(icon("code"),busy?"正在运行…":"运行查询后，在这里查看结果");
+    blank.append(icon("code"),busy?"正在运行…":output?"暂无运行结果":"运行查询后，在这里查看结果");
     $("results").append(blank);
     return;
   }
@@ -315,6 +342,92 @@ function dialog(title){
   $("modal").showModal();
   return $("body");
 }
+function cellValue(input,spec,i){
+  const v=input.value.trim();
+  if(v==="NULL") return null;
+  if(!spec.numeric[i]) return v;
+  if(!v||!Number.isFinite(Number(v))) throw Error(spec.fields[i]+" 需要数字或 NULL");
+  return Number(v);
+}
+function replayCase(witness){
+  // The modal owns its inputs. Never invoke remember(), save, or the main editor's refresh().
+  const key=current.key, original=changes, draft=output.sql;
+  const body=dialog("反例实验 · "+key);
+  const panel=el("div",undefined,"replay");
+  body.append(panel);
+  const form=el("div"), editor=el("textarea"), tools=el("div",undefined,"row");
+  const message=el("div",undefined,"replay-status"), results=el("div");
+  message.setAttribute("role","status");
+  editor.setAttribute("aria-label","反例 SQL");
+  editor.spellcheck=false;
+  editor.value=draft;
+  const readers=[];
+  function loadRows(){
+    form.replaceChildren();
+    readers.length=0;
+    for(const [name,rows] of Object.entries(witness.data)){
+      const spec=tables[name], wrap=el("div",undefined,"scroll");
+      const table=dataTable(spec.fields,[]);
+      const inputs=rows.map((values,n)=>{
+        const row=table.tBodies[0].insertRow();
+        return values.map((value,i)=>{
+          const input=el("input");
+          input.value=value??"NULL";
+          input.maxLength=100;
+          input.setAttribute("aria-label",name+" 第 "+(n+1)+" 行 "+spec.fields[i]);
+          row.insertCell().append(input);
+          return input;
+        });
+      });
+      readers.push(data=>{
+        data[name]=inputs.map((row,n)=>row.map((input,i)=>
+          input.value===String(rows[n][i]??"NULL")?rows[n][i]:cellValue(input,spec,i)));
+      });
+      wrap.append(table);
+      form.append(el("div",name+" · "+rows.length+" 行","caption"),wrap);
+    }
+  }
+  function clear(){
+    message.replaceChildren();
+    results.replaceChildren();
+  }
+  panel.oninput=clear;
+  async function runTrial(full){
+    clear();
+    const inputs=panel.querySelectorAll("input,textarea,button");
+    inputs.forEach(n=>n.disabled=true);
+    message.textContent="正在验证…";
+    message.className="replay-status";
+    try{
+      const sample={};
+      if(!full) readers.forEach(read=>read(sample));
+      const data=await api("run",{key,sql:editor.value,changes:full?original:sample,deep:full,replay:!full});
+      message.textContent=(full?"原实验全部检查 · ":"反例数据 · ")+data.feedback;
+      message.classList.add(data.passed?"ok":"issue");
+      if(data.difference){
+        const diff=el("details");
+        const d=data.difference, show=row=>row===null?"无此行":JSON.stringify(row);
+        diff.append(el("summary","查看首处差异 · "+d.label),el("div","本次　"+show(d.actual)),
+                    el("div","预期　"+show(d.expected)));
+        results.append(diff);
+      }
+      if(data.results.length){
+        results.append(el("small",full?"原实验数据的运行结果":"反例数据的运行结果"));
+        renderResults(results,data.results);
+      }
+    }catch(e){message.textContent=e.message;message.classList.add("issue");}
+    finally{inputs.forEach(n=>n.disabled=false);}
+  }
+  tools.append(button("重置反例",()=>{loadRows();editor.value=draft;clear();}),
+    button("返回原实验",()=>$("modal").close()),
+    button("复测全部",()=>runTrial(true)),button("运行反例",()=>runTrial(false),"primary"));
+  loadRows();
+  panel.append(el("strong",witness.label),
+    el("p","试着只改一个值，再观察结果。可填 NULL。这里的修改仅在窗口内有效。"),
+    form,el("div","SQL 草稿副本","caption"),editor,
+    el("small","「复测全部」用这里的 SQL 检查原实验数据和补充样本，不写回草稿或进度。"),
+    tools,message,results);
+}
 function editSource(){
   const spec=tables[source];
   const body=dialog("编辑 "+source+" · "+spec.label);
@@ -338,13 +451,7 @@ function editSource(){
   const tools=el("div",undefined,"row"),message=el("p");
   tools.append(button("＋ 添加一行",()=>{add([]);wrap.scrollTop=wrap.scrollHeight;}),button("应用数据",()=>{
     try{
-      const values=Array.from(rows.rows,r=>Array.from(r.querySelectorAll("input"),(x,i)=>{
-        const v=x.value.trim();
-        if(v==="NULL")return null;
-        if(!spec.numeric[i])return v;
-        if(!v||!Number.isFinite(Number(v))) throw Error(spec.fields[i]+" 需要数字或 NULL");
-        return Number(v);
-      }));
+      const values=Array.from(rows.rows,r=>Array.from(r.querySelectorAll("input"),(x,i)=>cellValue(x,spec,i)));
       changes[source]=values;
       $("modal").close();drawSource();refresh();
     }catch(e){message.textContent=e.message;}
@@ -359,7 +466,7 @@ function capture(){
   note.placeholder="我观察到……因为……（选填）";
   const tools=el("div",undefined,"row");
   tools.append(button(online?"保存到此浏览器":"保存到本机",()=>{$("modal").close();execute(true,note.value.trim());},"primary"));
-  const check=current.practice?"保存前会自动深度验证，三组均通过才记录。":"";
+  const check=current.practice?"保存前会自动深度验证，全部检查通过才记录。":"";
   body.append(el("p",check+(online?"记录仅保存在当前浏览器，清除站点数据后将丢失。":"保存当前 SQL 和观察记录。")+"记录进度不会自动标记为掌握。"),note,tools);
   note.focus();
 }

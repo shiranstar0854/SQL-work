@@ -124,6 +124,26 @@ tr:hover td{background:#f6faf7}
 #checks summary{cursor:pointer;color:var(--green);font-weight:600}
 #checks .failed summary{color:#994112}
 #checks p{margin:6px 0;overflow-wrap:anywhere}
+.check-list{display:flex;flex-wrap:wrap;gap:0 20px}
+.check-list details[open]{width:100%;overflow-wrap:anywhere}
+.check-list details[open] div{padding:3px 0 3px 14px}
+.issue{color:#994112}
+.witness{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px;background:#f1f7f3;border-radius:10px}
+.witness small{display:block;margin-top:4px}
+.replay .caption{margin:10px 0 5px;border-radius:6px}
+.replay .scroll{max-height:220px}
+#body .replay textarea{font:14px/1.6 var(--mono);min-height:115px}
+.replay-status:not(:empty){padding:10px 12px;background:#f1f7f3;margin:14px 0 6px;border-radius:8px;overflow-wrap:anywhere}
+.replay-status.issue{background:#fff0d5}
+.replay-status.ok{color:var(--green)}
+.replay details{padding:8px 0;overflow-wrap:anywhere;font:14px/1.8 var(--mono)}
+.replay summary{font:600 14px/1.8 "Microsoft YaHei UI",sans-serif;color:var(--green);cursor:pointer}
+@media(max-width:570px){
+ #body .replay .row{display:grid;grid-template-columns:1fr 1fr}
+ #body .replay .row button{width:100%}
+ .witness button{width:100%}
+ #body .replay input{padding:6px;min-width:80px}
+}
 .center{padding:20px}
 .footer{justify-content:space-between;padding:13px 2px;color:var(--mute);font-size:12px}
 dialog{width:min(780px,94vw);max-height:90vh;color:var(--ink);padding:0;overflow:auto}

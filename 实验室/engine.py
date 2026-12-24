@@ -187,7 +187,7 @@ def execute(topic, sql, changes, *, trial=None, observed=None, until=None):
         db.close()
 
 
-def assess(topic, sql, changes, trial=None, until=None):
+def assess(topic, sql, changes, trial=None, until=None, replay=False):
     results,effect = execute(topic,sql,changes,trial=trial,until=until)
     output = {"results":results}
     if topic["practice"]:
@@ -195,16 +195,18 @@ def assess(topic, sql, changes, trial=None, until=None):
         hint = difference(results[-1],expected)
         if hint and topic["key"] in examples.SUPPORTED:
             output["mismatch"] = examples.category(results[-1],expected)
+            if replay:
+                output["difference"] = examples.first_difference(results[-1],expected)
         if not hint and not effect:
             hint = "显示结果匹配，请检查题目要求的约束或数据库操作。"
         output.update(passed=not hint,feedback=hint or "本组数据验证通过。")
     return output
 
 
-def run(key,sql,changes,*,deep=False):
+def run(key,sql,changes,*,deep=False,replay=False):
     topic = TOPICS[key]
     if not deep or not topic["practice"]:
-        return assess(topic,sql,changes)
+        return assess(topic,sql,changes,replay=replay)
     until = time.monotonic()+examples.DEEP_SECONDS
     def evaluate(data,trial=None):
         return assess(topic,sql,data,trial,until)
