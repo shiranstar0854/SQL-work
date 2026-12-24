@@ -144,3 +144,39 @@ class CounterexampleTests(unittest.TestCase):
         out = engine.run(key,sql,{},deep=True)
         self.assertFalse(out["passed"])
         self.assertIn("731",out["feedback"])
+
+    def test_use_edited_data_and_preserve_source(self):
+        key = "03.06"
+        sql = engine.TOPICS[key]["answer"].replace("ORDER BY","HAVING SUM(amount)<>731 ORDER BY")
+        changes = {"orders":[[11,8,15,"已付","2026-04-02"],[12,8,731,"已付","2026-04-03"]]}
+        original = copy.deepcopy(changes)
+        out = engine.run(key,sql,changes,deep=True)
+        self.assertTrue(all(c["passed"] for c in out["checks"]))
+        self.assertIn("当前样本",out["witness"]["label"])
+        self.assertEqual(out["witness"]["data"]["orders"],original["orders"][1:])
+        self.assertNotIn("difference",out)
+        trial = engine.run(key,sql,out["witness"]["data"],replay=True)
+        self.assertEqual(trial["difference"],dict(label="第 1 行",actual=None,expected=(8,731)))
+        self.assertEqual(changes,original)
+
+    def test_generated_inputs(self):
+        for key in cases.SUPPORTED:
+            t = engine.TOPICS[key]
+            data = {name:engine.TABLES[name]["rows"] for name in t["tables"]}
+            samples = cases.scenarios(key,data,t["answer"],data)
+            self.assertLessEqual(len(samples),cases.MAX_CASES)
+            for label,sample in samples:
+                with self.subTest(key=key,label=label):
+                    self.assertNotEqual(sample,data)
+                    self.assertTrue(engine.run(key,ALTERNATIVES[key],sample)["passed"])
+                    if key=="04.08":
+                        ids = {row[0] for row in sample["customers"]}
+                        self.assertTrue(all(row[1] is None or row[1] in ids for row in sample["orders"]))
+
+    def test_runtime_error_distinct_from_counterexample(self):
+        sql = engine.TOPICS["03.06"]["answer"].replace("SUM(amount)",
+            "SUM(CASE WHEN amount=731 THEN abs(-9223372036854775808) ELSE amount END)")
+        out = engine.run("03.06",sql,{},deep=True)
+        self.assertEqual(out["verdict"],"error")
+        self.assertFalse(out["passed"])
+        self.assertIn("overflow",out["feedback"])

@@ -112,12 +112,25 @@ def boundaries(data, sql):
                 yield f"草稿边界 · {name}.{field} = {value}",{**data,name:rows}
 
 
-def scenarios(key, data, sql):
-    # SQL hints affect priority only. A matching word is never evidence of a mistake.
+def omissions(current):
+    """Remove one actual record at a time, without creating orphaned orders."""
+    for name,rows in current.items():
+        if len(rows)<2:
+            continue
+        for index in dict.fromkeys((0,len(rows)-1)):
+            if name=="customers" and any(r[1]==rows[index][0] for r in current.get("orders",[])):
+                continue
+            yield f"当前样本 · 移除 {name} 第 {index+1} 行",{
+                **current,name:rows[:index]+rows[index+1:]}
+
+
+def scenarios(key, data, sql, current):
+    # SQL hints prioritize cases. Only differences in actual execution affect the verdict.
     priorities = [(r"strftime|substr|year","跨年度"),(r"count\s*\(","金额为空"),
                   (r"distinct","同额"),(r"rank\s*\(","同日"),(r"null","为空")]
     labels = [label for pattern,label in priorities if re.search(pattern,sql,re.I)]
     cases = list(mutations(key,data))
+    cases.extend(omissions(current))
     for label,sample in boundaries(data,sql):
         if len(cases)>=MAX_CASES:
             break
@@ -177,12 +190,13 @@ def reduce_case(data, kind, evaluate, until):
     return data,False
 
 
-def verify(output, key, sql, base, evaluate, failure, until):
+def verify(output, key, sql, base, changes, evaluate, failure, until):
     """Keep the three original checks separate. Stop searching at the first witness."""
     dynamic = []
     output["dynamic"] = dynamic
     if not failure:
-        for label,sample in scenarios(key,base,sql):
+        current = {name:changes.get(name,rows) for name,rows in base.items()}
+        for label,sample in scenarios(key,base,sql,current):
             try:
                 case = evaluate(sample)
             except (ValueError,sqlite3.Error) as exc:

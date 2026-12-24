@@ -228,7 +228,7 @@ def run(key,sql,changes,*,deep=False,replay=False):
                 failure = (item,sample,case.get("mismatch"))
         if key in examples.SUPPORTED:
             base = {name:TABLES[name]["rows"] for name in topic["tables"]}
-            examples.verify(output,key,sql,base,evaluate,failure,until)
+            examples.verify(output,key,sql,base,changes,evaluate,failure,until)
         else:
             count = sum(c["passed"] for c in checks)
             note = failure[0]["label"]+" · "+failure[0]["feedback"] if failure else "当前数据与两组补充检查均通过。"

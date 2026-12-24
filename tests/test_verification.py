@@ -70,6 +70,13 @@ class VerificationTests(unittest.TestCase):
             failed = submit(sql.replace("SUM(amount)","SUM(DISTINCT amount)"))
             self.assertFalse(failed["passed"])
             self.assertNotIn("entry",failed)
+            missed = submit(sql.replace("GROUP BY customer_id","GROUP BY customer_id,strftime('%Y',day)"))
+            self.assertEqual(missed["verdict"],"found")
+            self.assertNotIn("entry",missed)
+            with patch.object(engine.examples,"DEEP_SECONDS",0):
+                timed = submit(sql)
+                self.assertEqual(timed["verdict"],"incomplete")
+                self.assertNotIn("entry",timed)
             write.assert_not_called()
             self.assertTrue(submit(sql)["passed"])
             write.assert_called_once()
