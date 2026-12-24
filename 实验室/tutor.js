@@ -12,7 +12,14 @@ function createTutor(config){
   $("tutorModel").textContent=config.model;
   function invite(){
     return new Promise(resolve=>{
-      const content=dialog("验证 AI 邀请码");
+      // A second dialog keeps the underlying experiment, draft and observations intact.
+      const prompt=el("dialog"),content=el("div",undefined,"invite-form");
+      content.append(el("h2","验证 AI 邀请码"));
+      prompt.append(content);
+      document.body.append(prompt);
+      const owner=$("modal").open?$("modal"):null;
+      const dismiss=()=>prompt.close();
+      owner?.addEventListener("close",dismiss,{once:true});
       const input=el("input"), error=el("p");
       input.type="password";
       input.autocomplete="off";
@@ -25,17 +32,20 @@ function createTutor(config){
         try{
           await api("invite",{code:input.value.trim()});
           config.authorized=true;
-          if(content.contains(input)) $("modal").close();
+          if(prompt.open) prompt.close();
         }catch(e){error.textContent=e.message;submit.disabled=false;}
       },"primary");
       input.onkeydown=e=>{if(e.key==="Enter")submit.click();};
       const tools=el("div",undefined,"row");
-      tools.append(button("取消",()=>$("modal").close()),submit);
+      tools.append(button("取消",dismiss),submit);
       content.append(el("p","验证后 24 小时内可用。继续会将当前题目、模拟表样本、草稿与运行摘要等发送给 DeepSeek。请勿输入真实客户信息。"),input,error,tools);
-      $("modal").addEventListener("close",()=>{
+      prompt.addEventListener("close",()=>{
         input.value="";
+        owner?.removeEventListener("close",dismiss);
+        prompt.remove();
         resolve(config.authorized===true);
       },{once:true});
+      prompt.showModal();
       input.focus();
     });
   }
@@ -197,6 +207,8 @@ function createTutor(config){
   function update(){
     inspect.disabled=busy||reviewing||!$("sql").value.trim()||!!(active&&session?.pending);
     if(!active||!session) return;
+    $("deepCheck").hidden=!session.challenge;
+    $("deepCheck").disabled=busy||session.pending||!$("sql").value.trim();
     const waiting=session.pending;
     for(const b of suggestions.querySelectorAll("button")) b.disabled=waiting;
     $("reply").readOnly=waiting;
@@ -331,5 +343,90 @@ function createTutor(config){
     render();
     showSuggestions();
   }
-  return {get active(){return active;},get challenge(){return session?.challenge?.id;},open,update,remember};
+  function caseChat({key,challenge,draft,witness,initial}){
+    const box=el("section",undefined,"case-chat"),log=el("div",undefined,"case-log");
+    log.setAttribute("aria-live","polite");
+    const input=el("textarea"), hint=el("small"), actions=el("div",undefined,"case-actions");
+    input.placeholder="写下你的猜想，或直接问哪里没看懂…";
+    input.setAttribute("aria-label","反例提问");
+    input.maxLength=800;
+    const guide=button("给我一点提示",()=>askCase("请结合本次反例给我一点提示。"));
+    const send=button("发送",()=>askCase(input.value.trim()),"primary");
+    const history=[];
+    let version=0,pending=false,locked=false,trial,full;
+    function updateCase(){
+      guide.disabled=pending||locked||!trial;
+      send.disabled=guide.disabled||!input.value.trim();
+      input.readOnly=pending;
+    }
+    function append(role,content,local=false){
+      const row=el("div",undefined,"turn "+role);
+      row.append(el("b",role==="user"?"我":local?"引导":"私教"),bubble(content));
+      log.append(row);
+      log.scrollTop=log.scrollHeight;
+      history.push({role,content});
+    }
+    function summary(data){
+      if(!data) return;
+      return {passed:data.passed,feedback:data.feedback,difference:data.difference,timeline:data.timeline,
+        results:data.results.slice(-4).map(r=>r.rows?
+          {columns:r.columns,count:r.rows.length,rows:r.rows.slice(0,8)}:{changed:r.changed})};
+    }
+    async function askCase(question){
+      if(!question||!trial||pending||locked) return;
+      const token=version;
+      const valid=()=>box.isConnected&&$("modal").open&&token===version&&current.key===key;
+      const body={mode:"case",key,challenge,sql:trial.sql,changes:trial.sample,
+        message:question,history:history.slice(-8),label:witness.label,
+        originalSql:draft,initial:summary(initial),baseline:summary(witness.baseline),
+        originalSample:witness.data,attempt:summary(trial.data),full};
+      if(new TextEncoder().encode(JSON.stringify(body)).length>64000){
+        hint.textContent="实验内容过长，请缩小样本后再提问。";return;
+      }
+      pending=true;
+      updateCase();
+      hint.textContent="DeepSeek 正在核对本次反例…";
+      try{
+        const response=await requestAI("tutor",body,valid);
+        if(!valid()) return;
+        if(!response){hint.textContent="已取消提问，可继续运行反例。";return;}
+        append("user",question);
+        append("assistant",response.reply,response.local);
+        if(input.value.trim()===question) input.value="";
+        hint.textContent=response.local?"本轮使用实验室引导。":"";
+      }catch(error){if(valid()) hint.textContent=error.message;}
+      finally{pending=false;updateCase();}
+    }
+    function invalidate(){
+      version++;
+      trial=full=null;
+      hint.textContent="请先运行当前反例，再向私教提问。";
+      updateCase();
+    }
+    input.oninput=updateCase;
+    input.onkeydown=e=>{
+      if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();send.click();}
+    };
+    actions.append(guide,send);
+    box.append(el("strong","DeepSeek 反例私教"),el("small","主动提问才发送本题、模拟数据、前后 SQL、运行摘要与对话。关闭窗口后清空。"),
+      log,input,actions,hint);
+    invalidate();
+    return {box,invalidate,
+      lock(value){
+        if(value&&pending){version++;hint.textContent="正在重新运行，之前的回复已失效。";}
+        locked=value;updateCase();
+      },
+      observe(record){
+        version++;
+        if(record.full){
+          full={passed:record.data.passed,feedback:record.data.feedback};
+          if(trial) hint.textContent="已附上全部复测反馈。";
+        }else{
+          trial=record;
+          hint.textContent="可以问这次运行，也可以直接说出你的判断。";
+        }
+        updateCase();
+      }};
+  }
+  return {get active(){return active;},get challenge(){return session?.challenge?.id;},open,update,remember,caseChat};
 }

@@ -32,6 +32,17 @@
 #dialogue>p{color:#526d61}
 .turn{display:flex;gap:10px;padding:7px 0;align-items:flex-start}
 .turn.user{flex-direction:row-reverse}
+.case-chat{margin-top:18px;border-top:1px solid var(--edge);padding-top:16px}
+.case-chat>small{display:block;margin:5px 0}
+.case-log:not(:empty){padding:8px 12px;background:#f1f5f2;border-radius:10px;max-height:260px;overflow:auto;margin-bottom:10px}
+#body .case-log .bubble p{color:var(--ink);margin:0}
+#body .case-chat textarea{font:inherit;min-height:66px}
+.case-actions,.invite-form .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:8px}
+.case-actions button:first-child{background:#edf6f1;color:var(--green)}
+.case-actions button:disabled{opacity:.6}
+.invite-form{padding:20px}
+.invite-form p{margin:12px 0;color:var(--mute)}
+.invite-form input{width:100%;border:1px solid var(--edge);padding:10px;border-radius:8px}
 .turn>b{font-size:12px;background:var(--green);color:white;border-radius:9px;width:34px;line-height:34px;text-align:center;flex:none}
 .turn.user>b{background:#d2e4d8;color:var(--ink)}
 .bubble{min-width:0;max-width:78%;position:relative;background:white;padding:9px 14px;border-radius:4px 13px 13px 13px}

@@ -116,6 +116,9 @@ tr:hover td{background:#f6faf7}
 .empty svg{width:31px;height:31px;stroke-width:1.4;color:#81a694}
 #feedback{padding:10px 16px;background:#fff0d5;color:#784c0e;white-space:pre-wrap;overflow-wrap:anywhere}
 #feedback.ok{background:#e2f4e9;color:var(--green)}
+#labGoal{padding:9px 16px;color:var(--green);border-bottom:1px solid var(--edge)}
+#labGoal summary{cursor:pointer;font-weight:600}
+#labGoal p{margin-top:5px;color:var(--ink)}
 #deepCheck{background:var(--green);color:white;font-weight:600}
 #deepCheck:disabled{opacity:.55}
 #deepCheck[hidden]+#pinResult{margin-left:auto}
@@ -139,6 +142,11 @@ tr:hover td{background:#f6faf7}
 .replay-status.ok{color:var(--green)}
 .replay details{padding:8px 0;overflow-wrap:anywhere;font:14px/1.8 var(--mono)}
 .replay summary{font:600 14px/1.8 "Microsoft YaHei UI",sans-serif;color:var(--green);cursor:pointer}
+.trial-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:12px}
+.trial-pair>div{min-width:0}
+.trial-pair .scroll{max-height:165px}
+.trial-pair pre{max-height:130px;white-space:pre-wrap}
+.trial-compare .caption{margin:6px 0 0}
 @media(max-width:570px){
  .replay .swipe{display:block}
  #body .replay .row{display:grid;grid-template-columns:1fr 1fr}
