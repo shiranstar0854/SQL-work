@@ -38,6 +38,7 @@ let tutor,originals,online=false;
 let revision=0,runError="";
 const expanded=new Set();
 let assessments={},guided={};
+let notebook;
 const recorded=key=>Boolean(records[key]||guided[key]||assessments[key]);
 function stateOf(key) {
   return assessments[key]?.state || (records[key]?.passed ? "待验证" : recorded(key) ? "探索中" : "未学习");
@@ -225,6 +226,7 @@ function drawChecks(){
   checks.hidden=!output?.checks;
   if(!output?.checks) return;
   const {witness,dynamic,verdict}=output;
+  if(output.reviewFocus) notebook?.offer(checks,current.key,output);
   if(witness){
     const card=el("div",undefined,"witness");
     const info=el("div");
@@ -527,6 +529,7 @@ function capture(){
 }
 function showHistory(){
   const body=dialog("学习记录");
+  if(notebook) body.append(button("错题本与复习",notebook.open,"review-link"));
   body.append(el("p",online?"仅显示此浏览器中每个主题最近保存的记录。":"每个主题分别显示统一实验室和原版实验最近保存的记录。"));
   const entries=[...Object.values(records), ...Object.entries(guided).map(([key,r])=>({...r,key,original:true}))]
     .sort((a,b)=>b.date.localeCompare(a.date));
@@ -588,6 +591,7 @@ api("start").then(async data=>{
   originals=data.originals||["/guided/1/","/guided/2/"];
   assessments=data.progress||{};
   guided=data.guided||{};
+  if(data.reviewTopics && typeof createNotebook==="function") notebook=createNotebook(data);
   $("engine").textContent="SQLite "+data.version;
   $("engine").className="on";
   if(data.tutor){

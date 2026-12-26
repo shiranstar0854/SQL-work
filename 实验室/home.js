@@ -64,6 +64,7 @@ function showHome() {
   $("evidence").onclick=()=>showEvidence();
   $("loading").hidden=true;
   $("overview").hidden=false;
+  notebook?.render();
   renderTree();
   window.scrollTo(0,0);
 }

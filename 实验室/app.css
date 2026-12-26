@@ -194,3 +194,34 @@ dialog::backdrop{background:#0c2e2459}
  .scroll table{font-size:13px}td,th{padding:7px 12px}
 }
 @media(max-width:400px){#history,#menu{padding:5px 7px;font-size:12px}.head h2{font-size:14px}.output h2 svg{display:none}.pager{margin-left:0}#classic{margin-left:auto}.brand img{width:26px}}
+
+#reviewHub,.review-offer,.review-summary,.review-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#reviewHub,.review-summary{padding:14px 20px;border-radius:12px;background:#e2f2e8}
+#reviewHub{margin-top:16px;border:1px solid #d4e6d8}
+#reviewHub strong,.review-summary strong{font-size:17px;margin-right:16px}
+#reviewHub span,.review-summary span,.review-card small{color:#456356;font-size:13px}
+.review-link,.review-panel summary{color:var(--green);font-weight:600}
+#reviewHub button,.review-option{border:1px solid #bcdacb;background:white}
+.review-offer{padding:4px 0 9px;color:var(--mute);font-size:13px}
+.review-offer span{margin-right:auto}
+.review-panel h3{font-size:16px;margin:16px 0 10px}
+.review-panel p{margin:12px 0}
+.review-empty{padding:24px 16px;background:#f5f8f6;border-radius:10px}
+.review-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--edge);border-radius:12px;padding:14px;margin:8px 0 16px}
+.review-card small{display:block;margin-top:3px}
+.review-card details{grid-column:1/-1;color:var(--mute);font-size:13px;line-height:2}
+.review-panel summary{cursor:pointer}
+.review-panel .scroll{max-height:190px;margin:6px 0 14px;border:1px solid var(--edge);border-radius:8px}
+.review-panel .scroll table{width:100%}
+#body .review-panel textarea{font:14px/1.6 var(--mono);min-height:118px}
+.review-panel .primary{margin-top:6px}
+.review-panel [role=status]:not(:empty){border-top:1px solid var(--edge);margin:15px 0;padding-top:14px;overflow-wrap:anywhere}
+.review-option{justify-content:flex-start;width:100%;margin:10px 0;text-align:left;white-space:normal;font-size:15px;padding:12px 16px}
+@media(max-width:560px){
+ #reviewHub{padding:12px 14px}
+ #reviewHub span{display:block;margin-top:4px}
+ #reviewHub button{margin-left:auto}
+ .review-card{grid-template-columns:1fr}
+ .review-card .primary{grid-row:3;width:100%}
+ .review-offer span{width:100%}
+}
