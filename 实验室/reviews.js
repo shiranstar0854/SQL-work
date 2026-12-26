@@ -105,7 +105,9 @@ function createNotebook(data){
         intro.append(el("strong",r.key+"　"+title(r.key)+(r.code.endsWith("/alt")?" · 变式题":"")),
           el("small",(r.legacy?"本机历史 · ":"")+r.date+" 收录　·　"+(r.due<=reviewDay()?"现可复习":r.due+" 复习")));
         const start=button(r.due>reviewDay()&&r.step==="retry"?"提前练习":labels[r.step],()=>practice(r),"primary");
-        card.append(intro,start);
+        const actions=el("div",undefined,"review-actions");
+        actions.append(button("预测实验",()=>predict(r,open),"review-link"),start);
+        card.append(intro,actions);
         const details=el("details"), proof=assessments[r.key];
         details.append(el("summary","收录 "+r.times+" 次 · 未通过 "+r.failed+" 次 · 完成 "+r.round+" 轮"),
           el("div",proof?"原课程复核 · "+proof.date+" "+proof.state:"原课程暂无私教复核"));
@@ -125,6 +127,10 @@ function createNotebook(data){
       box.append(done);
     }
     box.append(el("p","每轮从空白独立作答，完成原理辨析和迁移后，按 1、3、7、14 天复习。提前练习不缩短间隔。通过只说明本轮样本符合要求，掌握仍需私教复核。"));
+  }
+  function predict(r,back){
+    openPrediction(r.key,{focus:r.focus,turn:r.turn,back,
+      note:matched=>persist(r,matched?"预测与实测相符":"预测与实测有差异")});
   }
   async function practice(r){
     const step=r.step;
@@ -152,6 +158,7 @@ function createNotebook(data){
     const controls=[];
     let input;
     if(step==="explain"){
+      task.append(button("做个预测实验",()=>predict(r,()=>practice(r)),"review-link"));
       prompt.choices.forEach((choice,i)=>{
         const option=button(choice,()=>submit({choice:i}),"review-option");
         task.append(option);

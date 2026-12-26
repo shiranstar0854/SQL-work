@@ -428,5 +428,9 @@ function createTutor(config){
         updateCase();
       }};
   }
-  return {get active(){return active;},get challenge(){return session?.challenge?.id;},open,update,remember,caseChat};
+  function askPrediction(payload,valid){
+    return requestAI("tutor",{...payload,mode:"prediction"},valid);
+  }
+  return {get active(){return active;},get challenge(){return session?.challenge?.id;},
+    open,update,remember,caseChat,askPrediction,bubble};
 }

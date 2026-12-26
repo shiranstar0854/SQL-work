@@ -203,7 +203,7 @@ function status(text,ok=false) {
 function controls(){
   $("tutorToggle").disabled=busy;
   if(tutor) tutor.update();
-  for(const id of ["run","edit","reset","restoreData","history"]) $(id).disabled=busy;
+  for(const id of ["run","edit","reset","restoreData","history","predict"]) $(id).disabled=busy;
   $("sql").readOnly=busy;
   $("pinResult").disabled=busy || !output?.results.length;
   $("deepCheck").disabled=busy||!$("sql").value.trim();
@@ -552,6 +552,7 @@ $("hideMenu").onclick=$("shade").onclick=()=>menu(false);
 $("close").onclick=()=>$("modal").close();
 $("search").oninput=()=>navigation();
 $("history").onclick=showHistory;
+$("predict").onclick=()=>openPrediction(current.key);
 $("tip").onclick=()=>{$("hint").hidden=!$("hint").hidden;$("tip").textContent=$("hint").hidden?"查看提示":"收起提示";};
 $("prev").onclick=()=>go(topics[topics.indexOf(current)-1].key);
 $("next").onclick=()=>go(topics[topics.indexOf(current)+1].key);
