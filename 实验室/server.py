@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from engine import ROOT, CHAPTERS, TOPICS, TABLES, run
 from challenges import explore, GOALS
 import reviews
+import predictions
 import tutor
 
 HERE = Path(__file__).resolve().parent
@@ -69,6 +70,7 @@ ORIGINALS = {f"/guided/{i}/":classic(name)
              if (ROOT / "01-单表查询" / name / "lab.py").is_file()}
 FILES = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),
          "/reviews.js":("reviews.js","text/javascript"),
+         "/prediction.js":("prediction.js","text/javascript"),
          "/tutor.js":("tutor.js","text/javascript"),"/tutor.css":("tutor.css","text/css"),
          "/home.js":("home.js","text/javascript"),"/home.css":("home.css","text/css"),
          "/atlas.svg":("atlas.svg","image/svg+xml"),
@@ -250,6 +252,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
+                if body.get("experiment")=="predict":
+                    return self.send(predictions.prediction(body))
                 if "review" in body:
                     return self.send(reviews.review(body))
                 output = explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge"),
