@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from engine import ROOT, CHAPTERS, TOPICS, TABLES, run
 from challenges import explore, GOALS
+import reviews
 import tutor
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +68,7 @@ ORIGINALS = {f"/guided/{i}/":classic(name)
              for i,name in enumerate(("01-银行客户核对","02-财务报表列别名"),1)
              if (ROOT / "01-单表查询" / name / "lab.py").is_file()}
 FILES = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),
+         "/reviews.js":("reviews.js","text/javascript"),
          "/tutor.js":("tutor.js","text/javascript"),"/tutor.css":("tutor.css","text/css"),
          "/home.js":("home.js","text/javascript"),"/home.css":("home.css","text/css"),
          "/atlas.svg":("atlas.svg","image/svg+xml"),
@@ -128,14 +130,16 @@ def catalogue(online=False):
     if online:
         return {"lesson":"sql-workspace","home":"sql-home-v1","version":sqlite3.sqlite_version,
                 "tutor":{"model":tutor.MODEL,"configured":bool(invite_code() and tutor.configured_key())},
-                "online":True,"originals":[],"chapters":chapters,"tables":TABLES,"history":{}}
+                "online":True,"originals":[],"chapters":chapters,"tables":TABLES,"history":{},
+                "reviewTopics":reviews.catalog()}
     guided = {}
     for module in ORIGINALS.values():
         guided.update(history(module.LOG, "01."+module.LOG.parent.name[:2]))
     return {"lesson":"sql-workspace", "home":"sql-home-v1", "version":sqlite3.sqlite_version,
             "tutor":tutor.settings(),"originals":list(ORIGINALS),
             "chapters":chapters,"tables":TABLES,"history":history(LOG),
-            "guided":guided,"progress":progress()}
+            "guided":guided,"progress":progress(),"reviewTopics":reviews.catalog(),
+            "previousMistakes":reviews.legacy(ROOT/"MISTAKES.md")}
 
 
 def save(body, output):
@@ -246,11 +250,17 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/tutor":
                 return self.send(tutor.chat(body))
             if self.path=="/api/explore":
-                return self.send(explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge"),
-                                         deep=body.get("deep") is True,replay=body.get("replay") is True))
-            output = run(body["key"],body["sql"],body.get("changes",{}),
-                         replay=self.path=="/api/run" and body.get("replay") is True,
-                         deep=self.path=="/api/save" or body.get("deep") is True)
+                if "review" in body:
+                    return self.send(reviews.review(body))
+                output = explore(body["key"],body["sql"],body.get("changes",{}),body.get("challenge"),
+                                 deep=body.get("deep") is True,replay=body.get("replay") is True)
+            else:
+                output = run(body["key"],body["sql"],body.get("changes",{}),
+                             replay=self.path=="/api/run" and body.get("replay") is True,
+                             deep=self.path=="/api/save" or body.get("deep") is True)
+            focus = reviews.record(body["key"],output) if body.get("deep") is True else None
+            if focus:
+                output["reviewFocus"] = dict(id=focus,name=reviews.CONCEPTS[focus][0])
             if self.path=="/api/save":
                 if output.get("passed") is not False:
                     output["entry"] = save(body,output)
