@@ -15,15 +15,22 @@ CHAPTER = ["columns","boundary","group","match","missing","sequence","constraint
            "write","transaction","index","view","boundary"]
 SPECIAL = {
     "01.02":"alias","01.03":"boundary","01.04":"boundary","01.05":"boundary",
-    "01.07":"null","01.08":"columns","01.09":"order","01.10":"order",
+    "01.06":"pattern","01.07":"null","01.08":"columns","01.09":"order","01.10":"order",
     "02.01":"ratio","02.02":"columns","02.03":"date","02.04":"order","02.06":"null",
     "03.01":"count","03.02":"sum","03.05":"ratio","04.02":"count",
     "04.05":"match","04.07":"sum","04.08":"missing","05.03":"group",
-    "05.04":"match","05.05":"group","06.02":"order","06.06":"date",
+    "05.04":"match","05.05":"group","05.06":"hierarchy","06.02":"order","06.06":"date",
+    "11.03":"trigger",
     "12.01":"match","12.02":"ratio","12.03":"sum","12.04":"date"
 }
 # Name, check for understanding, defensible explanation, distractors.
 CONCEPTS = {
+    "pattern":("LIKE 与前缀匹配","哪对名称最能区分“以城开头”和“包含城”？",
+               "城北与北城","城东与城西","北城与南城"),
+    "hierarchy":("递归与层级深度","同一上级的两个直属下级，编号不同，深度有什么关系？",
+                 "深度相同，都比上级多一层","按编号依次递增","都与上级同层"),
+    "trigger":("触发器与新旧值","同一订单从待付改为已付，再改为取消，第二次更新的 OLD.status 是什么？",
+               "已付，本次更新前的值","待付，最初的值","取消，本次更新后的值"),
     "columns":("投影与重复行","两行只在未选的编号上不同。只选名称时会怎样？",
                "仍有两行，选列本身不会合并记录","只剩一行，因为显示值相同","由编号是否连续决定"),
     "alias":("输出列与别名","给报表列起别名会改变什么？",
@@ -58,7 +65,7 @@ CONCEPTS = {
                    "保留，写入不在此次事务内","撤销，回滚作用于整个连接","取决于后面有没有查询"),
     "index":("索引与访问方式","查询结果相同，如何判断用了哪个索引？",
              "核对查询计划中实际访问路径","比较返回行数","只要建了索引就一定使用"),
-    "view":("视图与触发器","为什么创建数据库对象后还要再次改变源数据？",
+    "view":("视图与源数据","为什么创建视图后还要再次改变源数据？",
             "检查对象能否响应新的变化","查询一次会删除对象","第一次结果总会被缓存")
 }
 
@@ -89,7 +96,7 @@ PARTNERS = {
     "08.01":"08.04","08.02":"08.04","08.03":"08.04","08.04":"08.02","08.05":"08.04",
     "09.01":"09.02","09.02":"09.01","09.03":"09.02","09.04":"09.02",
     "10.01":"10.03","10.02":"10.03","10.03":"10.02","10.04":"10.03","10.05":"10.03",
-    "11.01":"11.02","11.02":"11.01","11.03":"11.02","11.04":"11.01"
+    "11.01":"11.02","11.02":"11.01","11.04":"11.01"
 }
 
 
@@ -105,6 +112,23 @@ def transfer(focus, turn, origin):
     bank = {"bank":[[1,x],[2,x],[3,x+1],[4,x+1]],"books":[[2,None],[3,x],[5,x+2]]}
     def task(sample,goal,ref):
         return sample,goal,ref
+    if focus=="pattern":
+        return task({"invoices":[["海",x],["海丰",x+1],["远海",x],["海丰物流",x]]},
+                    "列出供应商名以「海」开头的每张发票的 vendor、amount，按名称、金额升序。",
+                    "SELECT vendor,amount FROM invoices WHERE vendor LIKE '海%' ORDER BY vendor,amount")
+    if focus=="hierarchy":
+        return task({"staff":[[x,"总部",None],[x+2,"研发",x],[x+1,"销售",x],[x+3,"售后",x+1]]},
+                    "staff 表表示部门树。找出所有部门的编号和深度，根为 0，按深度、编号升序。",
+                    "WITH RECURSIVE tree(id,d) AS (SELECT id,0 FROM staff WHERE parent_id IS NULL "
+                    "UNION ALL SELECT s.id,t.d+1 FROM staff s JOIN tree t ON s.parent_id=t.id) "
+                    "SELECT id,d FROM tree ORDER BY d,id")
+    if focus=="trigger":
+        return task(bank,"建立 audit(id,previous,current) 和金额更新触发器，记录每笔银行流水的编号、旧金额、新金额。"
+                    "只给编号 1 的流水增加 5，最后按上述列顺序查询 audit。系统会另改一笔验证。",
+                    "CREATE TABLE audit(id,previous,current);"
+                    "CREATE TRIGGER log AFTER UPDATE OF amount ON bank BEGIN "
+                    "INSERT INTO audit VALUES(NEW.id,OLD.amount,NEW.amount); END;"
+                    "UPDATE bank SET amount=amount+5 WHERE id=1; SELECT id,previous,current FROM audit")
     if focus=="columns":
         if "invoices" in origin:
             return task(customers,"按客户号升序列出每位客户的城市。","SELECT city FROM customers ORDER BY customer_id")
@@ -180,16 +204,23 @@ def record(key, result):
         return
     label = result.get("witness",{}).get("label","")
     mismatch = result.get("mismatch","").split("/")[-1]
-    if key not in PARTNERS:
+    if key not in PARTNERS and key!="11.03":
+        failed = next((c for c in result["checks"] if not c.get("passed")), {})
+        feedback = failed.get("feedback",result.get("feedback",""))
         if mismatch=="order":
             return "order"
-        if mismatch=="columns" and "列「" in result["checks"][0]["feedback"]:
+        if mismatch=="columns" and "列「" in feedback:
             return "alias"
+        if mismatch=="values" and key in ("03.03","03.06") and re.search("「(?:paid_total|total)」有偏差",feedback):
+            return "sum"
     return classify(key,label)
 
 
 def catalog():
-    return {key:dict(focus=classify(key),name=CONCEPTS[classify(key)][0]) for key in TOPICS}
+    topics = {key:dict(focus=classify(key),name=CONCEPTS[classify(key)][0]) for key in TOPICS}
+    for key in ("01.06","05.06","11.03"):
+        topics[key]["previousFocus"] = CHAPTER[int(key[:2])-1]
+    return topics
 
 
 def control(data,turn):
@@ -199,6 +230,8 @@ def control(data,turn):
     for name,rows in changed.items():
         if name=="invoices":
             rows.append(["海风",n])
+        elif name=="staff":
+            rows.extend([[n,"客服",rows[-1][0]],[n+1,"专员",n]])
         elif name=="ledger":
             rows.extend([["B","借",n],["C","贷",n],["A","借",n+1]])
         elif name=="customers":
@@ -222,18 +255,22 @@ def check_transfer(focus,turn,origin,sql):
     sample,goal,reference = transfer(focus,turn,origin)
     if sql is None:
         return dict(goal=goal,sample=sample)
-    if not isinstance(sql,str) or len(sql)>6000 or len(list(statements(sql)))!=1:
+    trigger = focus=="trigger"
+    if not isinstance(sql,str) or len(sql)>6000 or (not trigger and len(list(statements(sql)))!=1):
         raise ValueError("请独立提交一条查询。")
     until = time.monotonic()+2.5
-    task = dict(key="transfer",tables=list(sample),practice=False)
+    task = dict(key="transfer-trigger" if trigger else "transfer",tables=list(sample),practice=False)
     other,_,_ = transfer(focus,turn if focus=="boundary" else turn+7,origin)
     cases = [sample,control(other,turn)]
     for i,data in enumerate(cases):
-        actual = execute(task,sql,data,until=until)[0][-1]
+        inspection = {} if trigger else None
+        actual = execute(task,sql,data,until=until,inspection=inspection)[0][-1]
         expected = execute(task,reference,data,until=until)[0][-1]
         if i==0:
             visible = actual
         hint = difference(actual,expected,headers=focus=="alias")
+        if trigger and not hint:
+            hint = inspection["issue"]
         if hint:
             return dict(passed=False,feedback=("补充样本 · " if i else "当前样本 · ")+hint,
                         results=[actual],sample=data)
@@ -243,7 +280,7 @@ def check_transfer(focus,turn,origin,sql):
 def retry_sample(key,focus,turn):
     """Choose a fresh exercise fixture, never the learner's edited tables."""
     base = {t:TABLES[t]["rows"] for t in TOPICS[key]["tables"]}
-    if key in PARTNERS:
+    if key in PARTNERS or key=="11.03":
         return base
     n = 200+turn%97
     if key=="03.06":
@@ -267,7 +304,7 @@ def review(body):
     if type(turn) is not int or not 0<=turn<=100000 or step not in ("retry","explain","transfer"):
         raise ValueError("请从错题本重新开始。")
     allowed = {classify(key)}
-    if key not in PARTNERS:
+    if key not in PARTNERS and key!="11.03":
         allowed.update(("order","alias"))
     if key in ("03.06","03.03"):
         allowed.add("sum")

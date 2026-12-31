@@ -213,6 +213,8 @@ def verify(output, key, sql, base, changes, evaluate, failure, until, *, samples
                       feedback=f"基础 {n}/{n}{extra}　已测样本中未发现反例。")
         return
     item,sample,kind = failure
+    if kind:
+        output["mismatch"] = kind
     output.update(passed=False,verdict="found" if kind else "error",
                   feedback=("发现反例" if kind else "执行异常")+" · "+item["label"]+" · "+item["feedback"])
     data = {name:sample.get(name,rows) for name,rows in base.items()}

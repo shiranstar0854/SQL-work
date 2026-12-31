@@ -69,6 +69,27 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("ledger",reviews.review(request("03.06","transfer","sum"))["sample"])
         self.assertIn("events",reviews.review(request("03.06","transfer","group"))["sample"])
 
+    def test_focus_follows_actual_mismatch_and_lesson(self):
+        for key,old,new,focus in [
+            ("01.06","城%","%北%","pattern"),
+            ("05.06","depth+1","depth+2","hierarchy"),
+            ("05.06","ORDER BY depth,id","ORDER BY id DESC","order"),
+            ("11.03","NEW.status","'已付'","trigger"),
+            ("03.03","SUM(balance)","MAX(balance)","sum")]:
+            with self.subTest(key=key,focus=focus):
+                sql=engine.TOPICS[key]["sql"].replace(old,new)
+                out=challenges.explore(key,sql,{},key+"/base",deep=True)
+                self.assertEqual(reviews.record(key,out),focus)
+
+    def test_focused_transfers_require_real_behavior(self):
+        for key,old,new in [("01.06","海%","%海%"),("05.06","t.d+1","t.d+2"),
+                            ("11.03","NEW.amount","OLD.amount+5"),
+                            ("11.03","CREATE TRIGGER","DELETE FROM bank WHERE id=3; CREATE TRIGGER")]:
+            req=request(key,"transfer")
+            sql=reviews.transfer(req["focus"],0,engine.TOPICS[key]["tables"])[2]
+            self.assertFalse(reviews.review(dict(req,sql=sql.replace(old,new)))["passed"])
+        self.assertFalse(reviews.review(dict(request("11.03","transfer"),sql="SELECT 1,31,36"))["passed"])
+
     def test_control_catches_hardcoded_result(self):
         req = request("03.06","transfer","sum")
         out = reviews.review(dict(req,sql="SELECT 'A',62 UNION ALL SELECT 'B',33"))

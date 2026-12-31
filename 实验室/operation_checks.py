@@ -41,7 +41,23 @@ def constraints(db,key):
     return ""
 
 
-def check(db,key,actions,results,steps):
+def check(db,key,actions,results,steps,initial):
+    if key=="transfer-trigger":
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name='bank'").fetchone():
+            return "请核对触发器绑定的流水表。"
+        query = "SELECT id,previous,current FROM audit"
+        before = db.execute(query).fetchmany(101)
+        if before!=results[-1].get("rows") or len(before)!=1:
+            return "请核对查询输出和审计表的实际内容。"
+        amounts = dict(initial["bank"])
+        amounts[1] += 5
+        if db.execute("SELECT id,amount FROM bank ORDER BY id").fetchmany(101)!=sorted(amounts.items()):
+            return "请核对目标流水金额，保留其他流水。"
+        old = amounts[2]
+        db.execute("UPDATE bank SET amount=amount-3 WHERE id=2")
+        if Counter(db.execute(query).fetchmany(101))!=Counter(before+[(2,old,old-3)]):
+            return "另一笔流水更新后，请核对新增审计记录中的编号和新旧金额。"
+        return ""
     if key.startswith("07."):
         return constraints(db,key)
     if key.startswith("08."):

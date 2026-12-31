@@ -187,7 +187,7 @@ def execute(topic, sql, changes, *, trial=None, observed=None, until=None, inspe
             if track:
                 inspection["timeline"] = timeline
             try:
-                inspection["issue"] = operation_checks.check(db,key,actions.copy(),results,steps)
+                inspection["issue"] = operation_checks.check(db,key,actions.copy(),results,steps,changes)
             except sqlite3.Error as exc:
                 if getattr(exc,"sqlite_errorcode",None)==sqlite3.SQLITE_INTERRUPT:
                     raise TimeoutError from exc
