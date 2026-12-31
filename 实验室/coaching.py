@@ -36,18 +36,22 @@ def approach(body, question, history):
     no_hint = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|只|给我|听|给|要|一点|看)*(?:提示|线索)",q)
     # Declining the solution still allows a separate request for an explanation.
     q,no_answer = re.subn(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:讲|告诉我|给|说)?答案(?:列)?"," ",q)
-    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:解释|讲解|讲原理|讲原因|说原因)",q)
+    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听|逐行|逐句)*(?:解释|讲解|讲原理|讲原因|说原因)",q)
     if re.search(r"(?:核对|确认|检查一下)(?:我的?|一下|这次|是否|理解|解释)|只核对|我这样理解对吗",q):
         return "check"
     if not no_hint and (no_explanation or re.search(r"只[^，。！？,]{0,4}(?:提示|线索|方向)|只.{0,6}看哪|只改哪|别说.{0,4}结果",q)):
         return "hint"
-    if no_hint or re.search(r"为什么|为啥|怎么回事|是怎么.{0,6}的|讲明白|讲清楚|直接(?:讲|说|告诉)|"
+    if no_hint or re.search(r"为什么|为啥|怎么回事|是怎么.{0,6}的|干什么的|讲明白|讲清楚|直接(?:讲|说|告诉)|"
+                            r"(?:这段|现在写的|这条|这个)\s*(?:代码|语句|查询|[Ss][Qq][Ll])?\s*(?:怎么理解|解释|讲解|解读)|"
+                            r"(?:逐行|逐句|逐条|一行一行|一句一句)(?:地)?(?:解释|讲解|讲讲|分析|解读)|"
                             r"(?:帮我|请|能否|能不能|详细|具体|只|直接|再|^)(?:解释|讲解|说说|讲讲)",q):
         return "explain"
     if NO_MORE.search(q):
         return "check"
     if no_answer or re.search(r"提示|线索|(?:别|不要|不用).{0,5}(?:答案|结论|结果)|给.{0,3}方向",q):
         return "hint"
+    if re.search(r"换个说法|换一种说法|换个例子",q):
+        return "example"
     if STUCK.search(q):
         last = next((m["content"] for m in reversed(history) if m["role"]=="user"),"")
         if not body.get("dataChanged") and (STUCK.search(last) or re.search(r"给.{0,4}(?:提示|线索)",last)):
@@ -56,8 +60,9 @@ def approach(body, question, history):
     return "auto"
 
 
-def instruction(kind):
-    return "\n本轮优先采用以下反馈方式。"+GUIDANCE[kind]+" 不提供整题 SQL，不宣布掌握或记录进度。"
+def instruction(kind, *, demo=False):
+    boundary = "仅可引用已有演示原文。" if demo else "不提供整题 SQL。"
+    return "\n本轮优先采用以下反馈方式。"+GUIDANCE[kind]+" "+boundary+"不宣布掌握或记录进度。"
 
 
 def finish(reply,kind,fallback):
