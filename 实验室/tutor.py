@@ -8,6 +8,7 @@ from http.client import HTTPSConnection, HTTPException
 from threading import BoundedSemaphore
 
 import coaching
+import summary_coach
 from engine import CHAPTERS, TABLES, TOPICS
 from inquiry import contrast, order_matches
 from challenges import prepare, rule
@@ -206,7 +207,7 @@ def run_evidence(key, sql, result, probe):
     return ""
 
 
-def messages(body, probe, challenge=None):
+def messages(body, probe, challenge=None, *, evidence=None):
     mode = body["mode"]
     if mode not in ("new","reply","review"):
         raise ValueError("未知的对话操作。")
@@ -262,7 +263,42 @@ def messages(body, probe, challenge=None):
         if body["key"].startswith("03."):
             context["编辑器"] = ("空白" if not sql else "原始演示" if sql==context.get("演示SQL") else "当前草稿")
             context["场景"] = "探究任务" if body.get("task") else "独立练习" if context["独立练习"] else "演示学习"
-            context["运行状态"] = "未运行" if not result else "运行摘要" if result.startswith("{") else "报错或无可核对结果"
+            preview = summary_coach.has_rows(result)
+            context["运行状态"] = "未运行" if not result else "运行摘要" if preview else "报错或无可核对结果"
+            kind = coaching.approach(body,question,logs)
+            if preview and kind!="hint" and not summary_coach.hold_prediction(body):
+                facts = summary_coach.reference(body)
+                if facts:
+                    context["SQLite 独立统计（当前源表）"] = facts
+                    if evidence is not None:
+                        evidence.update(facts)
+                    guide += ("\n独立统计是当前源表的固定口径，不是草稿执行结果。只解释当前操作，"
+                              "未被问及的下一步实验不要提前给结论。没有核实的额外推断请省略。")
+                    if body["key"]=="03.02":
+                        guide += ("\n平均值按非空金额笔数算，客户数看去重客户号。优先用总额和笔数，不主动枚举金额。"
+                                  "列金额时只能引用对应明细。明确标注已付、其余、全部三种口径。去掉过滤后整体均值取全部，"
+                                  "绝不能把其余订单均值当作新的整体均值。核对极值后才能说每笔都更低或更高。")
+                    if body["key"]=="03.05":
+                        guide += "\n百分数等式必须包含乘 100 或百分号。没有被要求比较时只讲当前分母。"
+            line = summary_coach.syntax_line(body.get("sql",""),result)
+            if line:
+                context["报错附近行号"] = line
+                guide += "\n先说明报错附近行号，语句序号不是行号。学生只要位置时不写改法。"
+            if body.get("dataChanged"):
+                guide += "\n数据已修改，不重复要求相同修改。若上次没有该客户，先比较是否出现，不能假设有旧计数。"
+            previous = body.get("previousRun")
+            if preview and isinstance(previous,dict):
+                old_sql = text(previous.get("sql",""),1800)
+                old_result = text(previous.get("result",""),1800)
+                if old_sql and summary_coach.has_rows(old_result):
+                    context["上一版讨论过的输出（仅对照）"] = {
+                        "SQL":old_sql,"摘要":old_result,"SQL相同":old_sql==sql,
+                        "模拟数据相同":previous.get("sameData") is True}
+                    guide += "\n比较时以上一版对照和当前摘要为准，不能把改数据说成改 SQL。历史中更早的版本不要混入。"
+            guide += "\n只评价学生明确提出的观点。学生没作答的部分直接解释，不虚构他答对过。订单号不是行号，请说订单编号。"
+            if summary_coach.rechecking(question):
+                guide += ("\n这是复核请求。直接按最新证据逐项回答，开头就给第一项事实。"
+                          "不要预设质疑成立，不给之前的回答打分，不杜撰之前说过的数字。")
             guide += "\n优先回答当前编辑器中的疑问。历史记录不能证明本次执行；页面摘要只供讨论，不能宣布判题通过。"
             if context["场景"]!="演示学习":
                 guide += "\n只讨论学生已经写出的部分或提供方向，不拼出完整解法，不给参考答案。"
@@ -377,7 +413,7 @@ CHECK_FEEDBACK = """
 
 
 def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint=False,
-                     null_sum=False, first_guess=False):
+                     null_sum=False, first_guess=False, ordinary=False):
     # One request. Keep tutoring text separate from the assessment, never run model SQL.
     if hint:
         return complete(dialogue,0.35),False
@@ -386,7 +422,11 @@ def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint
         dialogue[0]["content"] += ("\n本轮学生首次猜中数值。若理由有误，verdict 用部分符合或矛盾，"
             "另加 JSON 字段 counterevidence，写给学生一句话，先肯定数值，再引用一处 A 或 B 的实测反证。"
             "该字段到反证为止，不要讲解正确原因或给出规则。其他情况只需正常回复。")
-    raw = complete(dialogue,0.35,structured=True)
+    # Mixed plain-text chat history can produce whitespace-only JSON-mode responses.
+    # Keep a single call and validate the same verdict envelope in either mode.
+    if ordinary:
+        dialogue[-1]["content"] += "\n请按系统要求仅返回含 verdict 和 reply 的 JSON 对象。"
+    raw = complete(dialogue,0.35,structured=not ordinary)
     try:
         data = json.loads(raw)
         verdict,reply = data["verdict"],data["reply"].strip()
@@ -399,7 +439,7 @@ def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint
     if verdict not in ("符合","部分符合","矛盾","待验证","无主张") or not 0<len(reply)<=700:
         return fallback,True
     plain = re.sub(r"[\s*`_]", "", reply)
-    praise = re.search(r"(?:你|这个判断|这个说法|前半句|后半句|完全|确实)(?:的)?(?:理解|说|答|判断|解释|分析|想)?(?:是|得)?(?:正确|对了|对的|对[，。！：])|(?:^|[。！])(?:对|没错|正确)[，。！：]",plain)
+    praise = re.search(r"(?:猜测|预测|方向)(?:方向)?(?:是|没)?(?:正确|对了?|没错)|(?:你|这个判断|这个说法|前半句|后半句|完全|确实)(?:的)?(?:理解|说|答|判断|解释|分析|想)?(?:是|得)?(?:正确|对了|对的|对[，。！：])|(?:^|[。！])(?:对|没错|正确)[，。！：]",plain)
     if praise and (verdict in ("矛盾","待验证") or
                    (verdict=="部分符合" and re.search("前半句|后半句|完全正确",plain))):
         return fallback,True
@@ -641,7 +681,8 @@ def chat(body):
     challenge = None
     if body["mode"]=="new":
         challenge = prepare(key,body.get("changes",{}),body.get("previousChallenge"))
-    dialogue = messages(body,probe,challenge)
+    evidence = {}
+    dialogue = messages(body,probe,challenge,evidence=evidence)
     demo = ""
     if not challenge:
         kind = coaching.approach(body,body.get("message",""),body.get("history",[]))
@@ -652,7 +693,35 @@ def chat(body):
         if kind=="hint":
             dialogue[0]["content"] += "\n这次只要线索，不要主动讲解，即便上一轮已经解释过。"
         dialogue[0]["content"] += coaching.instruction(kind,demo=bool(demo))
-    reply = complete(dialogue,0.8 if body["mode"]=="new" else 0.45)
+    pilot = key.startswith("03.") and body["mode"]!="new"
+    fallback = f"先围绕「{probe['变量']}」，只对照一处变化。"
+    if pilot:
+        fallback = summary_coach.observation(body,probe)
+        result = body.get("result","")
+        line = summary_coach.syntax_line(body.get("sql",""),result)
+        if line:
+            fallback = f"先检查第 {line} 行报错位置附近的关键字和拼写。"
+        hold = summary_coach.hold_prediction(body)
+        if hold:
+            dialogue[0]["content"] += ("\n学生保留验证机会。只说明旧输出能否沿用，给一个验证动作。"
+                                      "不肯定或否定猜想，不说新数、分子分母的值或变化方向。")
+        if kind=="example":
+            dialogue[0]["content"] += "\n只示范一个小步骤，留一步给学生，不直接给出替换写法或整题结论。"
+        if kind=="hint":
+            dialogue[0]["content"] += "\n提示要点名具体记录或字段。数据已修改时只提醒重跑并检查客户是否出现，不能暗示新计数。"
+    try:
+        if (pilot and not hold and kind not in ("hint","example") and summary_coach.has_rows(result)
+                and summary_coach.needs_check(body.get("message",""),kind)):
+            dialogue[0]["content"] = dialogue[0]["content"].replace("不要输出阶段、评分或 JSON。","不要在回复正文中输出阶段或评分。")
+            reply,local = checked_feedback(dialogue,fallback,ordinary=True)
+            if local:
+                return dict(local=True,reply=reply)
+        else:
+            reply = complete(dialogue,0.8 if body["mode"]=="new" else 0.45)
+    except IncompleteReply:
+        if not pilot:
+            raise
+        return dict(local=True,reply="模型回复不完整。"+fallback)
     match = solution_in_reply(reply,demo) if key.startswith("03.") else SOLUTION.search(reply)
     if challenge:
         source = json.dumps([lesson_context(body),probe,challenge["goal"]],ensure_ascii=False)
@@ -678,8 +747,19 @@ def chat(body):
             else:
                 reply = sample_question("实操",probe)
         return {"reply":reply,"local":invalid,"challenge":challenge}
-    fallback = f"先围绕「{probe['变量']}」，只对照一处变化。"
-    if key.startswith("03.") and not body.get("result","").lstrip().startswith("{") and re.search(
+    if pilot and (hold or kind=="hint") and summary_coach.reveals_prediction(reply):
+        prefix = "这版草稿尚未运行，不能沿用旧结果。" if not result and body.get("sql") else ""
+        return dict(local=True,reply=prefix+fallback)
+    if pilot and kind=="hint" and body.get("dataChanged") and re.search(
+            r"改成|改为|改一下|改一改|和之前不同|有没有变化|是否.{0,4}变化",reply):
+        return dict(local=True,reply=fallback)
+    if pilot and line and not re.search(rf"第\s*{line}\s*行",reply):
+        reply = f"报错在第 {line} 行附近。"+reply
+    if key=="03.02" and evidence:
+        correction = summary_coach.inconsistent_amounts(evidence,reply,body.get("message",""))
+        if correction:
+            return dict(local=True,reply=correction)
+    if pilot and not summary_coach.has_rows(result) and re.search(
             r"(?:已经|本次|实际|实测|刚才|当前|你的).{0,10}(?:运行成功|验证通过|通过了验证|执行成功|返回了?\s*\d+\s*行)|"
             r"(?:实测|本次运行|运行结果)(?:结果)?(?:显示|为|是)",reply):
         return dict(local=True,reply="当前草稿没有可核对的成功结果。请检查编辑器和报错信息，再运行这版 SQL。")
