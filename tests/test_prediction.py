@@ -81,7 +81,7 @@ class PredictionTests(unittest.TestCase):
         body=dict(mode="prediction",key="03.02",turn=0,reason="多一行",guess="153",
                   message="我哪里想错了",b={"value":999},sql="fake_sql",changes={"orders":[]},
                   history=[dict(role="user",content="前一个问题"),dict(role="assistant",content="提示")])
-        with patch.object(tutor,"complete",return_value="观察金额。") as ask:
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="无主张",reply="观察金额。"))) as ask:
             self.assertFalse(tutor.chat(body)["local"])
         dialogue=ask.call_args.args[0]
         self.assertEqual(dialogue[1:3],body["history"])
@@ -94,7 +94,7 @@ class PredictionTests(unittest.TestCase):
 
     def test_tutor_requires_prediction_and_discards_solutions(self):
         body=dict(mode="prediction",key="03.06",turn=0,message="看看我的理由")
-        with patch.object(tutor,"complete",return_value="SELECT name FROM customers") as ask:
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="无主张",reply="SELECT name FROM customers"))) as ask:
             with self.assertRaises(ValueError):
                 tutor.chat(body)
             with self.assertRaises(ValueError):
@@ -103,3 +103,30 @@ class PredictionTests(unittest.TestCase):
             reply=tutor.chat(dict(body,guess="1"))
             self.assertTrue(reply["local"])
             self.assertNotIn("SELECT",reply["reply"])
+
+    def test_contradictory_praise_and_null_hypothesis(self):
+        body=dict(mode="prediction",key="03.02",turn=0,guess="154",
+                  message="14 号的 NULL 就是 0。如果只剩它一行，SUM 金额也一定是 0，对吧？")
+        for verdict,reply in [("部分符合","后半句你说得对，SUM(amount) 返回的是 NULL，不是 0。"),
+                              ("符合","没错，求和结果是0。"),("矛盾","你的判断是对的。")]:
+            with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict=verdict,reply=reply))) as ask:
+                out=tutor.chat(body)
+                self.assertTrue(out["local"])
+                self.assertIn("返回 NULL",out["reply"])
+                self.assertNotIn("说得对",out["reply"])
+                self.assertTrue(ask.call_args.kwargs["structured"])
+                ask.assert_called_once()
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="矛盾",reply="只有空值时，求和返回 NULL。"))):
+            self.assertFalse(tutor.chat(body)["local"])
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="矛盾",reply="“NULL 就是 0”不准确。只剩这一行时求和返回 NULL。"))):
+            self.assertFalse(tutor.chat(body)["local"])
+
+    def test_prediction_evaluation_must_agree_with_sqlite(self):
+        body=dict(mode="prediction",key="03.02",turn=0,message="我对了吗？")
+        for guess,reply in [("154","你的预测正确。"),("102","预测与实测不一致。")]:
+            with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="符合",reply=reply))):
+                result=tutor.chat(dict(body,guess=guess))
+                self.assertTrue(result["local"])
+                self.assertIn("102",result["reply"])
+        with patch.object(tutor,"complete",return_value="{}"):
+            self.assertTrue(tutor.chat(dict(body,guess="102"))["local"])

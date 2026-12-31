@@ -1,5 +1,6 @@
 """V2.3 lesson checks and coaching. Only disposable SQLite databases and mock replies."""
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
@@ -129,7 +130,7 @@ class CaseChatTests(unittest.TestCase):
     def test_data_only_and_history_grounded_without_running_sql(self):
         self.body["history"] = [{"role":"user","content":"上次的回复"}]
         with patch.object(engine,"execute",side_effect=AssertionError),patch.object(
-                tutor,"complete",return_value="你改的是数据，换回原样再试。") as model:
+                tutor,"complete",return_value=json.dumps(dict(verdict="待验证",reply="你改的是数据，换回原样再试。"))) as model:
             self.assertFalse(tutor.chat(self.body)["local"])
             dialogue = model.call_args.args[0]
             self.assertEqual(dialogue[1]["content"],"上次的回复")
@@ -143,12 +144,19 @@ class CaseChatTests(unittest.TestCase):
 
     def test_hints_and_explicit_explanation_are_different(self):
         self.body["message"] = "给我一点提示"
-        with patch.object(tutor,"complete",return_value="因为 DISTINCT 会先去重，所以答案是 1000。"):
+        answer="因为 DISTINCT 会先去重，所以答案是 1000。"
+        with patch.object(tutor,"complete",side_effect=[answer,json.dumps(dict(verdict="无主张",reply=answer))]):
             self.assertTrue(tutor.chat(self.body)["local"])
             self.body["message"] = "能不能直接讲解？"
             self.assertFalse(tutor.chat(self.body)["local"])
-        with patch.object(tutor,"complete",return_value=engine.TOPICS["03.06"]["answer"]):
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="无主张",reply=engine.TOPICS["03.06"]["answer"]))):
             self.assertTrue(tutor.chat(self.body)["local"])
+
+    def test_full_check_cannot_be_claimed_from_one_sample(self):
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="符合",reply="全部复测已通过。"))):
+            for full in [None,dict(passed=False)]:
+                self.assertTrue(tutor.chat(dict(self.body,full=full))["local"])
+            self.assertFalse(tutor.chat(dict(self.body,full=dict(passed=True)))["local"])
 
     def test_invalid_evidence_never_calls_model(self):
         with patch.object(tutor,"complete",side_effect=AssertionError):
@@ -164,7 +172,7 @@ class CaseChatTests(unittest.TestCase):
         sample = {"customers":engine.TABLES["customers"]["rows"]}
         body = dict(mode="case",key="09.01",sql=sql,originalSql=sql,originalSample=sample,changes=sample,
                     attempt=result,message="能直接解释吗？",label="当前数据")
-        with patch.object(tutor,"complete",return_value="现在修改已经永久落盘。"):
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="无主张",reply="现在修改已经永久落盘。"))):
             out = tutor.chat(body)
             self.assertTrue(out["local"])
             self.assertIn("事务外",out["reply"])
