@@ -64,16 +64,40 @@ function createTutor(config){
     toggle.setAttribute("aria-pressed",String(active));
     toggle.textContent=active?"返回原题":"DeepSeek 探究";
     panel.hidden=!active;
-    openEditor();
+    // Carry the visible lesson into the pilot without writing back its experiment.
+    const original=active&&current.key.startsWith("03.")?
+      {sql:$("sql").value,changes:structuredClone(changes),output,runError}:null;
+    openEditor(original);
+    if(original&&!session.task&&session.sql===original.sql&&
+       session.dataKey===JSON.stringify(original.changes)){
+      output=original.output;
+      runError=original.runError;
+      status(runError||output?.feedback,output?.passed);
+      drawOutput();
+      controls();
+    }
   };
 
-  function open(topic){
+  function open(topic,original){
+    const pilot=topic.startsWith("03.");
+    const saved=original||store.get(topic);
     if(!sessions.has(topic)){
-      const changes=store.get(topic)?.changes||{};
-      sessions.set(topic,{topic,sql:"",changes,messages:[],previous:[],input:"",pending:false,status:"",
+      const changes=saved?.changes||{};
+      const sql=pilot?(saved?.sql??records[topic]?.sql??current.sql??""):"";
+      sessions.set(topic,{topic,sql,changes,messages:[],previous:[],input:"",pending:false,status:"",
         task:"",dataChanged:false,dataKey:JSON.stringify(changes),version:0});
     }
     session=sessions.get(topic);
+    if(pilot&&!session.task){
+      // Re-sync untouched copies only. Keep an edited experiment when returning.
+      const snapshot=JSON.stringify([session.sql,session.changes]);
+      session.baseline??=snapshot;
+      if(original&&session.baseline===snapshot){
+        session.sql=original.sql;
+        session.changes=original.changes;
+        session.baseline=JSON.stringify([session.sql,session.changes]);
+      }
+    }
     $("reply").value=session.input;
     render();
     showSuggestions();
@@ -180,6 +204,7 @@ function createTutor(config){
   }
 
   function resultSummary(){
+    if(output&&output.sql!==$("sql").value) return "";
     if(!output) return runError.slice(0,600);
     const groups=output.results;
     const preview=groups.slice(-4).map(r=>r.rows?
@@ -255,8 +280,9 @@ function createTutor(config){
     if(inspect.disabled) return;
     const snapshot=$("sql").value, version=revision;
     const valid=()=>version===revision&&snapshot===$("sql").value&&!busy;
-    const payload={key:current.key,sql:snapshot,changes,result:resultSummary(),dynamic:active,
-      task:active?session.task||current.title:undefined};
+    const dynamic=active&&(!current.key.startsWith("03.")||!!session.task);
+    const payload={key:current.key,sql:snapshot,changes,result:resultSummary(),dynamic,
+      task:dynamic?session.task||current.title:undefined};
     reviewing=true;
     reviewStatus.textContent="正在核对题意、草稿和运行结果…";
     update();
@@ -281,22 +307,23 @@ function createTutor(config){
       return;
     }
     const history=mode==="new"?s.previous:s.messages;
-    const version=s.version;
+    const version=s.version, editorRevision=revision;
     const body={key:s.topic,mode,message,help,changes:s.changes,dataChanged:s.dataChanged,
       history:history.slice(-10).map(m=>({role:m.role,content:m.content}))};
     if(mode==="new") body.previousChallenge=s.challenge?.id;
     else{
       body.task=s.task;
-      body.sql=s.sql;
+      body.sql=$("sql").value;
       body.result=resultSummary();
     }
     s.pending=true;
     s.status="正在等待 DeepSeek 回复…";
     render();
     try{
-      const data=await requestAI("tutor",body,()=>active&&s===session&&version===s.version);
-      if(s.version!==version||mode!=="new"&&body.sql!==s.sql){
-        s.status="数据或草稿已变化，请重新发送。";
+      const valid=()=>active&&s===session&&version===s.version&&revision===editorRevision;
+      const data=await requestAI("tutor",body,valid);
+      if(!valid()){
+        s.status="编辑器或运行状态已变化，请重新发送。";
         return;
       }
       if(!data){s.status="";return;}
@@ -313,8 +340,8 @@ function createTutor(config){
       if(mode!=="new"&&note) s.messages.push({role:"user",content:note});
       s.messages.push({role:"assistant",content:data.reply,local:data.local});
       s.status=data.local?"本轮使用实验室提示。":"";
-      if(mode==="new"&&s.sql.trim()){
-        s.status="编辑器保留了之前的草稿，请按新题意修改后重新运行。";
+      if(mode==="new"){
+        if(s.sql.trim()) s.status="编辑器保留了之前的草稿，请按新题意修改后重新运行。";
         if(s===session&&active&&!busy){pinned=null;refresh();}
       }
       if(mode!=="new"){

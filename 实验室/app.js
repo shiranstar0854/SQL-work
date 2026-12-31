@@ -138,9 +138,9 @@ function go(key) {
   openEditor();
   window.scrollTo(0,0);
 }
-function openEditor(){
+function openEditor(original){
   const t=current, dynamic=!!tutor?.active;
-  const draft=dynamic?tutor.open(t.key):store.get(t.key);
+  const draft=dynamic?tutor.open(t.key,original):store.get(t.key);
   changes=draft?.changes||{};
   source=t.tables[0];
   pinned=null;
