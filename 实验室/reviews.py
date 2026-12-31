@@ -200,17 +200,21 @@ def control(data,turn):
         if name=="invoices":
             rows.append(["海风",n])
         elif name=="ledger":
-            rows.extend([["B","借",n],["C","贷",n]])
+            rows.extend([["B","借",n],["C","贷",n],["A","借",n+1]])
         elif name=="customers":
             rows.append([n,"周平","青岛","南",n])
         elif name=="orders":
-            rows.extend([[n,3,n,"已付","2027-01-01"],[n+1,3,n,"已付","2026-12-01"]])
+            # Preserve an unmatched customer alongside a NULL join key. Include both
+            # equal and unequal payments in one group and both sides of December.
+            rows.extend([[n,3,n,"已付","2027-01-01"],[n+1,3,n,"已付","2026-12-01"],
+                         [n+2,1,n+1,"已付","2026-11-30"],[n+3,None,n,"待付","2026-12-31"]])
         elif name=="bank":
             rows.append([n,n])
         elif name=="books":
             rows.extend([[1 if "bank" in data else n,n+1],[n+1,None]])
         elif name=="events":
-            rows.extend([[n,"登录","2026-12-11"],[n,"登录","2026-12-11"],[n+1,"下单","2026-12-11"]])
+            rows.extend([[n,"登录","2026-12-01"],[n,"登录","2026-12-01"],[n+1,"下单","2026-12-11"],
+                         [n+2,"登录","2026-11-30"],[n+3,"登录","2027-01-01"]])
     return changed
 
 

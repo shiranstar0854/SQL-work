@@ -85,6 +85,24 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(reviews.review(dict(req,sql=bad))["passed"])
         self.assertTrue(reviews.review(dict(req,sql=good))["passed"])
 
+    def test_transfer_counterexamples_and_equivalent_queries(self):
+        for key,bad,good in [
+            ("03.03","SELECT customer_id,MAX(amount)*COUNT(*) FROM orders WHERE status='已付' GROUP BY customer_id ORDER BY 1",
+             "SELECT customer_id,TOTAL(amount) FROM orders WHERE status='已付' GROUP BY customer_id ORDER BY 1"),
+            ("02.03","SELECT DISTINCT user_id FROM events WHERE action='登录' AND day LIKE '2026-%' ORDER BY 1",
+             "SELECT user_id FROM events WHERE action='登录' AND day>='2026-12-01' AND day<'2027-01-01' GROUP BY user_id ORDER BY 1"),
+            ("05.07","SELECT customer_id FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders) ORDER BY 1",
+             "SELECT c.customer_id FROM customers c LEFT JOIN orders o USING(customer_id) WHERE o.id IS NULL ORDER BY 1")]:
+            for turn in range(8):
+                with self.subTest(key=key,turn=turn):
+                    req=request(key,"transfer",turn=turn)
+                    rejected=reviews.review(dict(req,sql=bad))
+                    self.assertFalse(rejected["passed"])
+                    self.assertIn("补充样本",rejected["feedback"])
+                    self.assertTrue(reviews.review(dict(req,sql=good))["passed"])
+        filtered="SELECT customer_id FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders WHERE customer_id IS NOT NULL) ORDER BY 1"
+        self.assertTrue(reviews.review(dict(request("05.07","transfer"),sql=filtered))["passed"])
+
     def test_no_progress_from_incomplete_or_free_run(self):
         for verdict in ("incomplete","error"):
             self.assertIsNone(reviews.record("03.06",dict(checks=[{}],passed=False,verdict=verdict)))
