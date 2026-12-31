@@ -77,6 +77,15 @@ PAIRS = {
 }
 
 
+def order_matches(sample):
+    """Count real matches and preserved rows independently of the student's draft."""
+    topic = dict(TOPICS["04.08"],practice=False)
+    sql = ("SELECT c.customer_id, COUNT(o.id), COUNT(*) FROM customers c "
+           "LEFT JOIN orders o ON o.customer_id=c.customer_id GROUP BY c.customer_id")
+    rows = execute(topic,sql,sample)[0][0]["rows"]
+    return [{"客户号":cid,"实际订单数":orders,"左连接行数":joined} for cid,orders,joined in rows]
+
+
 def contrast(key, changes):
     topic = dict(TOPICS[key], practice=False)
     if key in PROBES:

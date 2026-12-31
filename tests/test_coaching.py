@@ -109,4 +109,6 @@ class CoachingTests(unittest.TestCase):
             self.assertEqual(data["本次数据"]["orders"][0][0],109)
             proof=data["全部复测"]["复测缩减样本（独立于本组）"]
             self.assertEqual(proof["orders"][0]["id"],101)
+            self.assertEqual(data["本组独立核对"],[{"客户号":6,"实际订单数":1,"左连接行数":1}])
+            self.assertIn({"客户号":2,"实际订单数":0,"左连接行数":1},data["全部复测"]["缩减样本独立核对"])
             self.assertNotIn("复测缩减样本（独立于本组）",tutor.full_evidence(dict(full,passed=True),first["data"]))
