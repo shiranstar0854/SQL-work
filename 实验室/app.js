@@ -12,6 +12,21 @@ function button(text,fn,cls) {
   b.onclick=fn;
   return b;
 }
+// Each shortcut sends one turn. Regular Send always returns to automatic guidance.
+const helpLabels={hint:"给点提示",explain:"直接讲解",check:"核对我的理解"};
+function helpActions(send){
+  const group=el("fieldset",undefined,"help-actions");
+  group.setAttribute("aria-label","本轮帮助方式，点击即发送");
+  for(const [help,label] of Object.entries(helpLabels)){
+    const action=button(label,()=>send(help));
+    action.title="点击发送当前输入，仅本次使用「"+label+"」";
+    group.append(action);
+  }
+  return group;
+}
+function helpText(message,help){
+  return helpLabels[help] ? helpLabels[help]+(message?" · "+message:"") : message;
+}
 function icon(id) {
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
   const use=document.createElementNS(svg.namespaceURI,"use");

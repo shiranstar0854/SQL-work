@@ -8,6 +8,8 @@ function createTutor(config){
   const inspect=$("inspectSQL"), reviewStatus=$("reviewStatus");
   inspect.hidden=false;
   const toggle=$("tutorToggle"), panel=$("tutorPanel");
+  const shortcuts=helpActions(help=>ask("reply",help));
+  panel.querySelector(".compose").after(shortcuts);
   toggle.hidden=false;
   $("tutorModel").textContent=config.model;
   function invite(){
@@ -210,6 +212,7 @@ function createTutor(config){
     $("deepCheck").hidden=!session.challenge;
     $("deepCheck").disabled=busy||session.pending||!$("sql").value.trim();
     const waiting=session.pending;
+    shortcuts.disabled=busy||waiting;
     for(const b of suggestions.querySelectorAll("button")) b.disabled=waiting;
     $("reply").readOnly=waiting;
     $("newQuestion").disabled=busy||waiting;
@@ -267,10 +270,11 @@ function createTutor(config){
   };
   update();
 
-  async function ask(mode){
+  async function ask(mode,help="auto"){
     const s=session;
     if(!active||busy||s.pending) return;
-    const message=mode==="new"?"":s.input.trim();
+    const typed=s.input.trim();
+    const message=mode==="new"?"":typed||helpLabels[help]||"";
     if(mode==="reply"&&!message) return;
     if(!config.configured){
       $("tutorStatus").textContent="服务端尚未启用 DeepSeek。";
@@ -278,7 +282,7 @@ function createTutor(config){
     }
     const history=mode==="new"?s.previous:s.messages;
     const version=s.version;
-    const body={key:s.topic,mode,message,changes:s.changes,dataChanged:s.dataChanged,
+    const body={key:s.topic,mode,message,help,changes:s.changes,dataChanged:s.dataChanged,
       history:history.slice(-10).map(m=>({role:m.role,content:m.content}))};
     if(mode==="new") body.previousChallenge=s.challenge?.id;
     else{
@@ -305,8 +309,8 @@ function createTutor(config){
         s.previous.push({role:"assistant",content:data.reply});
         s.previous=s.previous.slice(-4);
       }
-      const note=mode==="review"?"请点评本次运行。"+message:message;
-      if(note) s.messages.push({role:"user",content:note});
+      const note=mode==="review"?"请点评本次运行。"+message:helpText(typed,help);
+      if(mode!=="new"&&note) s.messages.push({role:"user",content:note});
       s.messages.push({role:"assistant",content:data.reply,local:data.local});
       s.status=data.local?"本轮使用实验室提示。":"";
       if(mode==="new"&&s.sql.trim()){
@@ -347,10 +351,12 @@ function createTutor(config){
     const box=el("section",undefined,"case-chat"),log=el("div",undefined,"case-log");
     log.setAttribute("aria-live","polite");
     const input=el("textarea"), hint=el("small"), actions=el("div",undefined,"case-actions");
+    const proof=el("details");
+    proof.hidden=true;
     input.placeholder="写下你的猜想，或直接问哪里没看懂…";
     input.setAttribute("aria-label","反例提问");
     input.maxLength=800;
-    const guide=button("给我一点提示",()=>askCase("请结合本次反例给我一点提示。"));
+    const guide=helpActions(help=>askCase(input.value.trim(),help));
     const send=button("发送",()=>askCase(input.value.trim()),"primary");
     const history=[];
     let version=0,pending=false,locked=false,trial,full;
@@ -372,11 +378,12 @@ function createTutor(config){
         results:data.results.slice(-4).map(r=>r.rows?
           {columns:r.columns,count:r.rows.length,rows:r.rows.slice(0,8)}:{changed:r.changed})};
     }
-    async function askCase(question){
+    async function askCase(typed,help="auto"){
+      const question=typed||helpLabels[help];
       if(!question||!trial||pending||locked) return;
       const token=version;
       const valid=()=>box.isConnected&&$("modal").open&&token===version&&current.key===key;
-      const body={mode:"case",key,challenge,sql:trial.sql,changes:trial.sample,
+      const body={mode:"case",help,key,challenge,sql:trial.sql,changes:trial.sample,
         message:question,history:history.slice(-8),label:witness.label,
         originalSql:draft,initial:summary(initial),baseline:summary(witness.baseline),
         originalSample:witness.data,attempt:summary(trial.data),full};
@@ -390,9 +397,9 @@ function createTutor(config){
         const response=await requestAI("tutor",body,valid);
         if(!valid()) return;
         if(!response){hint.textContent="已取消提问，可继续运行反例。";return;}
-        append("user",question);
+        append("user",helpText(typed,help));
         append("assistant",response.reply,response.local);
-        if(input.value.trim()===question) input.value="";
+        if(input.value.trim()===typed) input.value="";
         hint.textContent=response.local?"本轮使用实验室引导。":"";
       }catch(error){if(valid()) hint.textContent=error.message;}
       finally{pending=false;updateCase();}
@@ -400,6 +407,8 @@ function createTutor(config){
     function invalidate(){
       version++;
       trial=full=null;
+      proof.hidden=true;
+      proof.replaceChildren();
       hint.textContent="请先运行当前反例，再向私教提问。";
       updateCase();
     }
@@ -408,8 +417,8 @@ function createTutor(config){
       if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();send.click();}
     };
     actions.append(guide,send);
-    box.append(el("strong","DeepSeek 反例私教"),el("small","主动提问才发送本题、模拟数据、前后 SQL、运行摘要与对话。关闭窗口后清空。"),
-      log,input,actions,hint);
+    box.append(el("strong","DeepSeek 反例私教"),el("small","点击快捷按钮或发送时，提交本题、模拟数据、前后 SQL、运行摘要、复测失败的小样本与近期对话。关闭窗口后清空。"),
+      proof,log,input,actions,hint);
     invalidate();
     return {box,invalidate,
       lock(value){
@@ -420,11 +429,21 @@ function createTutor(config){
         version++;
         if(record.full){
           full={passed:record.data.passed,feedback:record.data.feedback};
+          proof.replaceChildren();
+          proof.hidden=true;
+          proof.open=false;
           const w=record.data.witness;
           if(w?.baseline && key!=="07.02" && Object.values(w.data).every(rows=>rows.length<=8)
              && JSON.stringify(w.data).length<=3500){
             full.sample=w.data;
             full.sampleFeedback=w.baseline.feedback;
+            proof.append(el("summary","查看复测失败的小样本"),el("small","仅用于定位差异。"+full.sampleFeedback));
+            for(const [name,rows] of Object.entries(full.sample)){
+              const wrap=el("div",undefined,"scroll");
+              wrap.append(dataTable(tables[name].fields,rows));
+              proof.append(el("b",name),wrap);
+            }
+            proof.hidden=false;
           }
           hint.textContent=trial?"已附上全部复测反馈。":"复测已完成。再点「运行反例」，就能请私教对照两次结果。";
         }else{

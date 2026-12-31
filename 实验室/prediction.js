@@ -125,7 +125,7 @@ function attachDiscussion(entry,context,active){
   const status=el("small"), history=[];
   const actions=el("div",undefined,"case-actions");
   const send=button("请私教反馈",()=>ask(input.value.trim()),"primary");
-  const help=button("给我一点线索",()=>ask("这次先给我一点观察线索。"));
+  const help=helpActions(choice=>ask(input.value.trim(),choice));
   let pending=false;
   log.setAttribute("aria-live","polite");
   status.setAttribute("role","status");
@@ -146,18 +146,18 @@ function attachDiscussion(entry,context,active){
     log.hidden=false;
     log.scrollTop=log.scrollHeight;
   }
-  async function ask(message){
+  async function ask(message,choice="auto"){
     if(pending||!active()) return;
     if(!tutor?.askPrediction){status.textContent="私教暂不可用，仍可在这里写下解释。";return;}
-    const text=message||"请对照实测结果，看看我最初的理由是否说得通。";
+    const text=message||helpLabels[choice]||"请对照实测结果，看看我最初的理由是否说得通。";
     pending=true;
     update();
     status.textContent="正在请 DeepSeek 核对实测结果…";
     try{
-      const response=await tutor.askPrediction({...context,message:text,history:history.slice(-6)},active);
+      const response=await tutor.askPrediction({...context,help:choice,message:text,history:history.slice(-6)},active);
       if(!active()) return;
       if(!response){status.textContent="已取消，解释仍留在这里。";return;}
-      append("user",text);
+      append("user",helpText(message,choice)||text);
       append("assistant",response.reply,response.local);
       if(message===input.value.trim()) input.value="";
       status.textContent=response.local?"本次使用实验室引导。":"";

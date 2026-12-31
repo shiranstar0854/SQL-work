@@ -34,11 +34,19 @@
 .turn.user{flex-direction:row-reverse}
 .case-chat{margin-top:18px;border-top:1px solid var(--edge);padding-top:16px}
 .case-chat>small{display:block;margin:5px 0}
+.case-chat>details{margin:9px 0;color:var(--green);font-size:13px}
+.case-chat>details>summary{cursor:pointer}
+.case-chat>details small{display:block;margin:6px 0;color:var(--mute)}
 .case-log:not(:empty){padding:8px 12px;background:#f1f5f2;border-radius:10px;max-height:260px;overflow:auto;margin-bottom:10px}
 #body .case-log .bubble p{color:var(--ink);margin:0}
 #body .case-chat textarea{font:inherit;min-height:66px}
 .case-actions,.invite-form .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:8px}
-.case-actions button:first-child{background:#edf6f1;color:var(--green)}
+.help-actions{display:flex;flex-wrap:wrap;gap:6px;border:0;min-width:0;margin:0;padding:0}
+.help-actions button{background:#edf6f1;color:var(--green);border:1px solid #d5e9df;font-weight:600}
+.help-actions button:hover:enabled{background:#dbefe4;border-color:#a4cfb9}
+.help-actions:disabled button{opacity:.55;cursor:default}
+#tutorPanel .help-actions{margin:10px 0}
+.case-actions>.primary{margin-left:auto}
 .case-actions button:disabled{opacity:.6}
 .invite-form{padding:20px}
 .invite-form p{margin:12px 0;color:var(--mute)}
@@ -63,6 +71,7 @@
 #tutorPanel details{color:var(--mute);font-size:12px}
 #tutorPanel summary{cursor:pointer;width:fit-content}
 @media(max-width:760px){
+ .help-actions button{font-size:12px;padding:7px 8px}
  #tutorPanel{padding:12px}
  .tutor-actions small{margin-left:0}
  #sendReply{padding:9px 12px}
