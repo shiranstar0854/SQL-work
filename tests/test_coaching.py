@@ -86,3 +86,27 @@ class CoachingTests(unittest.TestCase):
                 out=tutor.chat(dict(body,message="直接讲解",help="explain"))
                 self.assertTrue(out["local"])
                 self.assertNotIn("SELECT",out["reply"])
+
+    def test_failed_full_retest_has_separate_observations(self):
+        key="04.08"
+        original="SELECT c.customer_id,c.name FROM customers c LEFT JOIN orders o USING(customer_id) GROUP BY c.customer_id HAVING COUNT(o.amount)=0 ORDER BY c.customer_id"
+        first=engine.run(key,original,{},deep=True)["witness"]
+        sql=original.replace("o.amount","*")
+        attempt=engine.run(key,sql,first["data"],replay=True)
+        failed=engine.run(key,sql,{},deep=True)
+        second=failed["witness"]
+        full=dict(passed=False,feedback=failed["feedback"],sample=second["data"],
+                  sampleFeedback=second["baseline"]["feedback"])
+        self.assertTrue(attempt["passed"])
+        body=dict(mode="case",key=key,sql=sql,originalSql=original,attempt=attempt,
+                  originalSample=first["data"],changes=first["data"],label=first["label"],
+                  full=full,message="全部复测为什么不行？不要给我答案列。")
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="无主张",reply="看左连接保留的行。"))) as model:
+            tutor.chat(body)
+            messages=model.call_args.args[0]
+            self.assertIn(coaching.GUIDANCE["explain"],messages[0]["content"])
+            data=json.loads(messages[-1]["content"].splitlines()[1])
+            self.assertEqual(data["本次数据"]["orders"][0][0],109)
+            proof=data["全部复测"]["复测缩减样本（独立于本组）"]
+            self.assertEqual(proof["orders"][0]["id"],101)
+            self.assertNotIn("复测缩减样本（独立于本组）",tutor.full_evidence(dict(full,passed=True),first["data"]))

@@ -420,7 +420,13 @@ function createTutor(config){
         version++;
         if(record.full){
           full={passed:record.data.passed,feedback:record.data.feedback};
-          if(trial) hint.textContent="已附上全部复测反馈。";
+          const w=record.data.witness;
+          if(w?.baseline && key!=="07.02" && Object.values(w.data).every(rows=>rows.length<=8)
+             && JSON.stringify(w.data).length<=3500){
+            full.sample=w.data;
+            full.sampleFeedback=w.baseline.feedback;
+          }
+          hint.textContent=trial?"已附上全部复测反馈。":"复测已完成。再点「运行反例」，就能请私教对照两次结果。";
         }else{
           trial=record;
           hint.textContent="可以问这次运行，也可以直接说出你的判断。";

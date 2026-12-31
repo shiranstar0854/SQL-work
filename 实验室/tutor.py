@@ -374,6 +374,28 @@ def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint
     return reply,False
 
 
+def full_evidence(full, tables):
+    """Keep the failure on original data separate from the editable example."""
+    if not isinstance(full,dict):
+        return "尚未复测"
+    evidence = {"通过":full.get("passed"),"原实验复测摘要":text(full.get("feedback",""),2000)}
+    sample = full.get("sample")
+    if full.get("passed") is False and isinstance(sample,dict) and set(sample)==set(tables):
+        rows = {}
+        for name,items in sample.items():
+            fields = TABLES[name]["fields"]
+            if (not isinstance(items,list) or not 1<=len(items)<=8 or
+                    any(not isinstance(row,list) or len(row)!=len(fields) for row in items)):
+                break
+            rows[name] = [dict(zip(fields,row)) for row in items]
+        else:
+            evidence["复测缩减样本（独立于本组）"] = rows
+            evidence["缩减后核对"] = text(full.get("sampleFeedback",""),1000)
+    if "复测缩减样本（独立于本组）" not in evidence:
+        evidence["证据范围"] = "只有摘要，不能断定复测涉及哪些具体记录。"
+    return evidence
+
+
 def case_chat(body):
     """Discuss only submitted execution evidence. Neither drafts nor replies are run here."""
     key = body["key"]
@@ -409,7 +431,7 @@ def case_chat(body):
                "初始反例数据":first,"初始反例运行":body.get("baseline"),
                "数据已改变":sample!=first,"SQL已改变":original!=sql,
                "本次数据":sample,"本次SQL":sql,"本次实测":attempt,
-               "全部复测":body.get("full") or "尚未复测"}
+               "全部复测":full_evidence(body.get("full"),tables)}
     if key=="07.02":
         for field in ("按列顺序的表结构","初始反例数据","本次数据","数据已改变"):
             context.pop(field)
