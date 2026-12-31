@@ -103,8 +103,9 @@ async function openPrediction(key,{turn=0,focus,back,note}={}){
       el("span","我的预测 "+trial.guess+"　·　B 实测 "+trial.b.value));
     if(initial) result.append(el("div","最初的理由　"+initial));
     if(note){
-      const save=button("记到错题本",()=>{
-        const ok=note(trial.matched);
+      const save=button("记到错题本",async()=>{
+        save.disabled=true;
+        const ok=await note(trial.matched);
         save.replaceWith(el("small",ok?"已记下预测是否相符，复习时间不变。":"浏览器未能保存，本页暂时可见。"));
       },"review-link");
       result.append(save);

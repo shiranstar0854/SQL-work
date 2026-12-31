@@ -8,12 +8,15 @@ function reviewDay(offset=0){
 }
 
 function createNotebook(data){
-  const source=data.reviewTopics, storage="review-v1", hub=$("reviewHub");
+  const source=data.reviewTopics, prefix="review-v2:", hub=$("reviewHub");
+  const storagePrefix="sql-course:"+prefix;
   const labels={retry:"独立复测",explain:"原理辨析",transfer:"跨行业迁移"};
   const delay=[1,3,7,14];
   const title=k=>topics.find(t=>t.key===k)?.title;
   const id=r=>r.code+":"+r.focus;
   const cards=new Map();
+  const localOnly=new Set();
+  let listPanel;
   const archived=[];
   const fresh=(key,code,focus,name,date)=>({key,code,focus,name,date,due:date,round:0,turn:0,
     step:"retry",times:1,failed:0,events:[]});
@@ -25,22 +28,67 @@ function createNotebook(data){
     if(resolved) archived.push(item);
     else cards.set(id(item),item);
   }
-  const saved=store.get(storage);
-  for(const r of Array.isArray(saved)?saved:[]){
-    if(!r||!source[r.key]||![r.key+"/base",r.key+"/alt"].includes(r.code)||
-       !Object.hasOwn(labels,r.step)||!Array.isArray(r.events)||typeof r.due!=="string") continue;
-    cards.set(id(r),r);
-  }
-  function persist(r,event){
-    r.events=[...r.events.slice(-11),reviewDay()+"　"+event];
-    cards.set(id(r),r);
-    render();
-    try{
-      localStorage.setItem("sql-course:"+storage,JSON.stringify([...cards.values()]));
-      return true;
-    }catch{
-      return false;
+  function normalize(r){
+    if(!r||!Object.hasOwn(source,r.key)||![r.key+"/base",r.key+"/alt"].includes(r.code)||
+       !Object.hasOwn(labels,r.step)||!Array.isArray(r.events)||typeof r.due!=="string") return;
+    const topic=source[r.key];
+    if(topic.previousFocus && r.focus===topic.previousFocus){
+      // A different concept needs a new retry, but historical rounds still count.
+      return {...r,focus:topic.focus,name:topic.name,step:"retry"};
     }
+    return r.focus===topic.focus ? {...r,name:topic.name} : r;
+  }
+  // Leave the old snapshot intact for rollback. A newer card always takes priority.
+  const saved=store.get("review-v1");
+  for(const r of Array.isArray(saved)?saved:[]){
+    const item=normalize(r);
+    if(item) cards.set(id(item),item);
+  }
+  function readCard(key){
+    if(localOnly.has(key)) return cards.get(key);
+    const item=normalize(store.get(prefix+key));
+    if(item && id(item)===key) cards.set(key,item);
+    return cards.get(key);
+  }
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k?.startsWith(storagePrefix)) readCard(k.slice(storagePrefix.length));
+    }
+  }catch{ /* Storage unavailable. Keep this page usable. */ }
+  window.addEventListener("storage",e=>{
+    if(!e.key?.startsWith(storagePrefix)||e.storageArea!==localStorage) return;
+    readCard(e.key.slice(storagePrefix.length));
+    render();
+    if(listPanel?.isConnected && $("modal").open) open();
+  });
+  async function persist(item,change){
+    const key=id(item);
+    function write(){
+      const old=readCard(key);
+      const r={...(old||item)};
+      const event=change(r,old);
+      if(!event) return {stale:true};
+      r.events=[...r.events.slice(-11),reviewDay()+"　"+event];
+      cards.set(key,r);
+      render();
+      if(localOnly.has(key)) return {card:r,saved:false};
+      try{
+        localStorage.setItem(storagePrefix+key,JSON.stringify(r));
+        return {card:r,saved:true};
+      }catch{
+        // A quota error must not make the next step reload an older saved attempt.
+        localOnly.add(key);
+        return {card:r,saved:false};
+      }
+    }
+    // Serialize same-card changes. Different cards never share a write.
+    try{
+      if(navigator.locks) return await navigator.locks.request(storagePrefix+key,write);
+    }catch(e){
+      if(e.name!=="SecurityError") throw e;
+    }
+    return write();
   }
   function sorted(){
     const list=[...cards.values()], today=reviewDay();
@@ -60,17 +108,20 @@ function createNotebook(data){
     const focus=out.reviewFocus, code=out.challenge||key+"/base";
     const item=fresh(key,code,focus.id,focus.name,reviewDay());
     const box=el("div",undefined,"review-offer"), msg=el("span","复习方向 · "+focus.name);
-    const collect=button("加入错题本",()=>{
-      const old=cards.get(id(item));
-      if(old){
-        item.times=old.times+1;
-        item.turn=old.turn+1;
-        item.events=old.events;
-        item.failed=old.failed;
-      }
+    const collect=button("加入错题本",async()=>{
+      collect.disabled=true;
+      const {saved}=await persist(item,(r,old)=>{
+        if(old){
+          r.times++;
+          r.turn++;
+          r.interval=0;
+          r.step="retry";
+          r.due=reviewDay();
+        }
+        return "收录深度验证差异";
+      });
       out.collected=true;
-      const ok=persist(item,"收录深度验证差异");
-      msg.textContent=ok?"已收录 · "+item.name:"仅本页有效，浏览器未能保存错题。";
+      msg.textContent=saved?"已收录 · "+item.name:"仅本页有效，浏览器未能保存错题。";
       collect.remove();
     },"review-link");
     collect.title="只记题号、复习方向和复测情况，不保存 SQL 或表数据";
@@ -88,6 +139,7 @@ function createNotebook(data){
   }
   function open(){
     const box=panel("我的错题本");
+    listPanel=box;
     const items=sorted(), due=items.filter(r=>r.due<=reviewDay());
     const summary=el("div",undefined,"review-summary");
     summary.append(el("strong",due.length+" 项待复习"),el("span","共 "+items.length+" 项　·　优先复习反复出错的题目"));
@@ -130,7 +182,7 @@ function createNotebook(data){
   }
   function predict(r,back){
     openPrediction(r.key,{focus:r.focus,turn:r.turn,back,
-      note:matched=>persist(r,matched?"预测与实测相符":"预测与实测有差异")});
+      note:async matched=>(await persist(r,()=>matched?"预测与实测相符":"预测与实测有差异")).saved});
   }
   async function practice(r){
     const step=r.step;
@@ -205,28 +257,42 @@ function createNotebook(data){
         if(!result.sample) report.append(el("small","题面数据的查询结果"));
         renderResults(report,result.results);
       }
-      let event=labels[step]+" · "+message;
+      const update=await persist(r,current=>{
+        if(current.turn!==request.turn||current.step!==step) return;
+        let event=labels[step]+" · "+message;
+        if(!passed){
+          current.failed++;
+          current.due=reviewDay();
+          current.interval=0;
+        }else if(step==="transfer"){
+          current.round++;
+          current.turn++;
+          current.step="retry";
+          if(current.due<=reviewDay()){
+            const level=current.interval||0;
+            current.due=reviewDay(delay[level]);
+            current.interval=Math.min(level+1,delay.length-1);
+          }
+          event+=" · 下次 "+current.due;
+        }else{
+          current.step=step==="retry"?"explain":"transfer";
+        }
+        return event;
+      });
+      if(!active()) return;
+      if(update.stale){
+        report.append(el("p","另一页面已更新复习进度，本次未重复计入。"),button("查看错题本",open));
+        return;
+      }
+      const current=update.card;
       if(!passed){
-        r.failed++;
-        r.due=reviewDay();
-        r.interval=0;
         controls.forEach(n=>n.disabled=false);
       }else if(step==="transfer"){
-        r.round++;
-        r.turn++;
-        r.step="retry";
-        if(r.due<=reviewDay()){
-          const level=r.interval||0;
-          r.due=reviewDay(delay[level]);
-          r.interval=Math.min(level+1,delay.length-1);
-        }
-        event+=" · 下次 "+r.due;
-        report.append(el("p","本轮完成。下次复习 "+r.due+"。辨析通过不等于能独立解释，掌握仍待私教复核。"),button("查看错题本",open,"review-link"));
+        report.append(el("p","本轮完成。下次复习 "+current.due+"。辨析通过不等于能独立解释，掌握仍待私教复核。"),button("查看错题本",open,"review-link"));
       }else{
-        r.step=step==="retry"?"explain":"transfer";
-        report.append(button("继续 · "+labels[r.step],()=>practice(r),"primary"));
+        report.append(button("继续 · "+labels[current.step],()=>practice(current),"primary"));
       }
-      if(!persist(r,event)) report.append(el("p","浏览器未能保存，本次复习只在当前页面有效。"));
+      if(!update.saved) report.append(el("p","浏览器未能保存，本次复习只在当前页面有效。"));
       report.scrollIntoView({block:"nearest"});
     }
   }
