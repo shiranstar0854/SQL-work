@@ -315,6 +315,11 @@ function createTutor(config){
       body.task=s.task;
       body.sql=$("sql").value;
       body.result=resultSummary();
+      // Only compare completed previews discussed in this topic. Never reuse one as current.
+      const last=s.lastDiscussed;
+      if(last&&output&&(last.sql!==body.sql||last.dataKey!==s.dataKey)){
+        body.previousRun={sql:last.sql,result:last.result,sameData:last.dataKey===s.dataKey};
+      }
     }
     s.pending=true;
     s.status="正在等待 DeepSeek 回复…";
@@ -330,6 +335,7 @@ function createTutor(config){
       s.dataChanged=false;
       if(mode==="new"){
         if(s===session) revision++;
+        s.lastDiscussed=null;
         s.challenge=data.challenge;
         s.task=data.challenge?data.challenge.goal+"\n思考题："+data.reply:data.reply;
         s.messages=[];
@@ -345,6 +351,10 @@ function createTutor(config){
         if(s===session&&active&&!busy){pinned=null;refresh();}
       }
       if(mode!=="new"){
+        if(s.topic.startsWith("03.")&&output){
+          s.lastDiscussed=body.sql.length+body.result.length<=1800?
+            {sql:body.sql,result:body.result,dataKey:s.dataKey}:null;
+        }
         s.input="";
         if(s===session) $("reply").value="";
       }

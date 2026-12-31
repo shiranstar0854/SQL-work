@@ -39,9 +39,12 @@ async page=>{
     await p.getByRole("textbox",{name:"customer_id",exact:true}).first().fill("7");
     await p.getByRole("button",{name:"应用数据"}).click();
     turn=await ask();
-    if(turn.result||!turn.dataChanged||turn.changes.orders[0][1]!==7) throw Error("Old data evidence");
+    if(turn.result||turn.previousRun||!turn.dataChanged||turn.changes.orders[0][1]!==7) throw Error("Old data evidence");
     await run();
-    if(JSON.parse((await ask()).result).lastResults[0].count!==0) throw Error("Expected empty result");
+    turn=await ask();
+    if(JSON.parse(turn.result).lastResults[0].count!==0) throw Error("Expected empty result");
+    if(turn.previousRun?.sameData!==false||turn.previousRun.sql!==draft||
+       JSON.parse(turn.previousRun.result).lastResults[0].count!==1) throw Error("Missing earlier preview");
     await sql.fill("SELEC * FROM orders");
     await run();
     if(!/syntax error/i.test((await ask()).result)) throw Error("Missing syntax error");
@@ -66,7 +69,7 @@ async page=>{
     await toggle.click();
     await p.locator("#next").click();
     turn=await ask();
-    if(turn.key!=="03.05"||turn.history.length||turn.result||!turn.sql.includes("CASE WHEN"))
+    if(turn.key!=="03.05"||turn.history.length||turn.result||turn.previousRun||!turn.sql.includes("CASE WHEN"))
       throw Error("Cross-topic state");
     await p.locator("#next").click();
     turn=await ask();
