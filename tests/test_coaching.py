@@ -26,6 +26,9 @@ class CoachingTests(unittest.TestCase):
             ("我不想听提示了，能说说为什么吗？请直接告诉我 500 和 800 为什么会不一样。","explain"),
             ("只解释原因，别告诉我用哪一列。","explain"),
             ("这组能过，全部复测为什么不行？不要给我答案列。","explain"),
+            ("现在请直接解释，为什么这组能过，复测却不行？先别告诉我答案列。","explain"),
+            ("别直接告诉我答案，请讲解原因。","explain"),
+            ("别告诉我答案列，只给线索。","hint"),
             ("先不要直接讲解，只给一点提示。","hint"),
             ("别给答案，只给提示","hint"),
             ("先别直接告诉我答案","hint"),
@@ -72,7 +75,8 @@ class CoachingTests(unittest.TestCase):
 
     def test_hint_does_not_reveal_solution_or_value(self):
         for body in self.bodies:
-            for text in ("直接改用 SUM(amount)。","结果是 51。","SELECT SUM(amount) FROM orders"):
+            for text in ("直接改用 SUM(amount)。","结果是 51。","SELECT SUM(amount) FROM orders",
+                         "DISTINCT 作用在 amount 上，不是 customer_id 上。"):
                 with patch.object(tutor,"complete",return_value=text) as model:
                     out=tutor.chat(dict(body,message="请给点提示",help="hint"))
                     self.assertTrue(out["local"])

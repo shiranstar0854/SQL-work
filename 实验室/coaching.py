@@ -34,7 +34,9 @@ def approach(body, question, history):
         return choice
     # Negation applies to the thing being declined, not every clause in the request.
     no_hint = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|只|给我|听|给|要|一点|看)*(?:提示|线索)",q)
-    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:解释|讲解|讲原理|讲原因|说原因|讲答案|告诉我答案)",q)
+    # Declining the solution still allows a separate request for an explanation.
+    q,no_answer = re.subn(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:讲|告诉我|给|说)?答案(?:列)?"," ",q)
+    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:解释|讲解|讲原理|讲原因|说原因)",q)
     if re.search(r"(?:核对|确认|检查一下)(?:我的?|一下|这次|是否|理解|解释)|只核对|我这样理解对吗",q):
         return "check"
     if not no_hint and (no_explanation or re.search(r"只[^，。！？,]{0,4}(?:提示|线索|方向)|只.{0,6}看哪|只改哪|别说.{0,4}结果",q)):
@@ -44,7 +46,7 @@ def approach(body, question, history):
         return "explain"
     if NO_MORE.search(q):
         return "check"
-    if re.search(r"提示|线索|(?:别|不要|不用).{0,5}(?:答案|结论|结果)|给.{0,3}方向",q):
+    if no_answer or re.search(r"提示|线索|(?:别|不要|不用).{0,5}(?:答案|结论|结果)|给.{0,3}方向",q):
         return "hint"
     if STUCK.search(q):
         last = next((m["content"] for m in reversed(history) if m["role"]=="user"),"")
@@ -65,6 +67,7 @@ def finish(reply,kind,fallback):
                 r"所以|因为|原因是|这说明|应该用|只需|只算|会先|只数|正确|去掉|删掉|改用|"
                 r"换成\s*.?(?:SUM|COUNT)|答案|(?:结果|返回|等于|得到|只剩|合计)(?:是|为)?\s*[\d零一二三四五六七八九十]|"
                 r"会(?:忽略|过滤|去重|合并|跳过)|(?:返回|结果为)\s*NULL|只(?:影响|改变|修改|保留)|"
+                r"DISTINCT\s*(?:只)?作用[在于]\s*[\x60\w]+.{0,8}(?:不是|而非)|"
                 r"(?:原表|表本身|原字段|字段名)(?:并|仍然)?(?:没|不)(?:会)?(?:变|改|动)|"
                 r"只[是有]?[一两二三四五六七八九十\d]+(?:行|条|笔)|[=＝]\s*\d+",reply,re.I):
             return dict(local=True,reply=fallback)
