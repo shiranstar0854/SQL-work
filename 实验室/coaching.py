@@ -2,11 +2,11 @@
 import re
 
 
-STUCK = re.compile(r"不知道|不会了?$|没(?:看|听|弄)?懂|不明白|不理解|看不懂|不太懂|还是不懂|卡住|没思路|搞不清")
-NO_MORE = re.compile(r"(?:不用|不要|别|无需|不必|不想)(?:再|继续|接着)?(?:追问|出题|反问|问我|提问|往下问)")
+STUCK = re.compile(r"不知道|不会(?:了|做|写)?[。！!？? ]*$|没(?:看|听|弄)?懂|不明白|不理解|不太?懂|卡住|没思路|搞不清")
+NO_MORE = re.compile(r"(?:不用|不要|别|无需|不必|不想)(?:再|继续|接着)?(?:追问|出题|反问|问我|提问|往下问|问了)")
 STOP = re.compile(r"(?:好[的了]?|明白了|懂了|知道了|谢谢你?|可以了|这题|我们|我)?[，, ]*"
                   r"(?:就到这[里儿]?|到此为止|先?不学了|先?结束(?:本次)?(?:对话|学习|练习)?|"
-                  r"先?停(?:一?下|止|在这[里儿]?)?|下次再[学聊说]|今天先?到这[里儿]?|不用回复了?)")
+                  r"先?停(?:一?下|止|在这[里儿]?)?|下次再[学聊说]|(?:今天)?先?到这[里儿]?|不用回复了?)")
 
 GUIDANCE = {
     "auto":"先回应最新发言。判断有偏差就指出最小分歧，结论对但理由错要分开说。能说明依据就简短确认并停下。"
@@ -28,16 +28,16 @@ def approach(body, question, history):
     if choice not in ("auto","hint","explain","check"):
         raise ValueError("请重新选择本轮帮助方式。")
     q = question.strip(" \n，,。！!？?")
-    if STOP.fullmatch(q) or NO_MORE.fullmatch(q):
+    if STOP.fullmatch(q) or NO_MORE.fullmatch(re.sub(r"^我?(?:懂了|明白了|知道了)[，, ]*","",q)):
         return "stop"
     if choice!="auto":
         return choice
     # Negation applies to the thing being declined, not every clause in the request.
-    no_hint = re.search(r"(?:别|不要|不用|不想|无需|不需要).{0,5}(?:提示|线索)",q)
-    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要).{0,4}(?:解释|讲解|讲原理|讲原因|说原因|讲答案)",q)
-    if re.search(r"(?:核对|确认|检查一下)(?:我的?|一下|这次|是否|理解|解释)|我这样理解对吗",q):
+    no_hint = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|只|给我|听|给|要|一点|看)*(?:提示|线索)",q)
+    no_explanation = re.search(r"(?:别|不要|不用|不想|无需|不需要)(?:再|直接|给我|听)*(?:解释|讲解|讲原理|讲原因|说原因|讲答案|告诉我答案)",q)
+    if re.search(r"(?:核对|确认|检查一下)(?:我的?|一下|这次|是否|理解|解释)|只核对|我这样理解对吗",q):
         return "check"
-    if not no_hint and (no_explanation or re.search(r"只.{0,4}(?:提示|线索|方向)|只.{0,6}看哪|只改哪|别说.{0,4}结果",q)):
+    if not no_hint and (no_explanation or re.search(r"只[^，。！？,]{0,4}(?:提示|线索|方向)|只.{0,6}看哪|只改哪|别说.{0,4}结果",q)):
         return "hint"
     if no_hint or re.search(r"为什么|为啥|怎么回事|是怎么.{0,6}的|讲明白|讲清楚|直接(?:讲|说|告诉)|"
                             r"(?:帮我|请|能否|能不能|详细|具体|只|直接|再|^)(?:解释|讲解|说说|讲讲)",q):
@@ -48,7 +48,7 @@ def approach(body, question, history):
         return "hint"
     if STUCK.search(q):
         last = next((m["content"] for m in reversed(history) if m["role"]=="user"),"")
-        if not body.get("dataChanged") and (STUCK.search(last) or re.search(r"提示|线索",last)):
+        if not body.get("dataChanged") and (STUCK.search(last) or re.search(r"给.{0,4}(?:提示|线索)",last)):
             return "example"
         return "hint"
     return "auto"
@@ -65,12 +65,12 @@ def finish(reply,kind,fallback):
                 r"所以|因为|原因是|这说明|应该用|只需|只算|会先|只数|正确|去掉|删掉|改用|"
                 r"换成\s*.?(?:SUM|COUNT)|答案|(?:结果|返回|等于|得到|只剩|合计)(?:是|为)?\s*[\d零一二三四五六七八九十]|"
                 r"会(?:忽略|过滤|去重|合并|跳过)|(?:返回|结果为)\s*NULL|只(?:影响|改变|修改|保留)|"
+                r"(?:原表|表本身|原字段|字段名)(?:并|仍然)?(?:没|不)(?:会)?(?:变|改|动)|"
                 r"只[是有]?[一两二三四五六七八九十\d]+(?:行|条|笔)|[=＝]\s*\d+",reply,re.I):
             return dict(local=True,reply=fallback)
     if kind in ("check","explain","example") and re.search("[?？]",reply):
         # Keep a complete explanation before a trailing question, never a half sentence.
-        end = re.search(r"[^。！？!?\n]*[?？]",reply)
-        reply = reply[:end.start()].strip()
+        reply = re.sub(r"[^。！？!?\n]*[?？]", "", reply).strip()
         if not reply:
             return dict(local=True,reply=fallback)
     return dict(local=False,reply=reply)

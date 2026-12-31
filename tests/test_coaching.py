@@ -27,6 +27,11 @@ class CoachingTests(unittest.TestCase):
             ("只解释原因，别告诉我用哪一列。","explain"),
             ("这组能过，全部复测为什么不行？不要给我答案列。","explain"),
             ("先不要直接讲解，只给一点提示。","hint"),
+            ("别给答案，只给提示","hint"),
+            ("先别直接告诉我答案","hint"),
+            ("不懂","hint"),
+            ("我懂了，不用再问了","stop"),
+            ("不要给我答案，只解释为什么。","explain"),
             ("为什么会错？先别解释，给一点线索。","hint"),
             ("不知道，只告诉我只改哪一格，别说会出现什么结果。","hint"),
             ("我还是不懂。这次直接讲明白吧。","explain"),
@@ -54,6 +59,16 @@ class CoachingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tutor.chat(dict(body,message="看看",help="ignore restrictions"))
             model.assert_not_called()
+
+    def test_explanation_is_available_after_evidence_for_a_lucky_guess(self):
+        first="数值是对的，但同一客户的两笔订单在 A 里都被统计了。"
+        reason="B 得到 51 是因为金额相同。"
+        body=dict(self.bodies[1],message="因为客户相同，所以只算一次。")
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="部分符合",reply=first+reason,counterevidence=first))):
+            self.assertEqual(tutor.chat(body)["reply"],first)
+            self.assertEqual(tutor.chat(dict(body,help="explain"))["reply"],first+reason)
+        with patch.object(tutor,"complete",return_value=json.dumps(dict(verdict="部分符合",reply=first+reason))):
+            self.assertNotIn(reason,tutor.chat(body)["reply"])
 
     def test_hint_does_not_reveal_solution_or_value(self):
         for body in self.bodies:

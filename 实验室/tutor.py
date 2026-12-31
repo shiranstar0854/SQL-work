@@ -342,15 +342,24 @@ CHECK_FEEDBACK = """
 若结论与学生说法相反，不得先说学生说得对。数值相符不代表理由成立。不要输出核对过程。"""
 
 
-def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint=False, null_sum=False):
+def checked_feedback(dialogue, fallback, *, matched=None, full_passed=None, hint=False,
+                     null_sum=False, first_guess=False):
     # One request. Keep tutoring text separate from the assessment, never run model SQL.
     if hint:
         return complete(dialogue,0.35),False
     dialogue[0]["content"] += CHECK_FEEDBACK
+    if first_guess and matched:
+        dialogue[0]["content"] += ("\n本轮学生首次猜中数值。若理由有误，verdict 用部分符合或矛盾，"
+            "另加 JSON 字段 counterevidence，写给学生一句话，先肯定数值，再引用一处 A 或 B 的实测反证。"
+            "该字段到反证为止，不要讲解正确原因或给出规则。其他情况只需正常回复。")
     raw = complete(dialogue,0.35,structured=True)
     try:
         data = json.loads(raw)
         verdict,reply = data["verdict"],data["reply"].strip()
+        if first_guess and matched and verdict in ("部分符合","矛盾"):
+            reply = data["counterevidence"].strip()
+            if len(reply)>130 or re.search("是因为|真正的原因|实际上|正确的原因",reply):
+                return fallback,True
     except (ValueError,TypeError,KeyError,AttributeError):
         return fallback,True
     if verdict not in ("符合","部分符合","矛盾","待验证","无主张") or not 0<len(reply)<=700:
@@ -555,10 +564,13 @@ def prediction_chat(body):
     dialogue=[dict(role="system",content=instruction),*turns,
               dict(role="user",content=json.dumps({"实验证据":context,"本次发言":question},ensure_ascii=False))]
     fallback = f"B 的{result['metric']}实测为 {result['b']['value']}，与最初预测"+("相符。" if result["matched"] else "不符。")
+    if not turns and kind=="auto" and result["matched"]:
+        fallback += f"再用你的理由解释一下 A 的实测值 {result['a']['value']}，看看是否也说得通。"
     if null_sum:
         observed = "NULL" if value is None else str(value)
         fallback = f"单独用一行空金额做对照，SQLite 的 SUM(amount) 返回 {observed}。这和有其他非空金额一起参与求和的情况不同。"
-    reply,local=checked_feedback(dialogue,fallback,matched=result["matched"],hint=hint,null_sum=bool(null_sum))
+    reply,local=checked_feedback(dialogue,fallback,matched=result["matched"],hint=hint,
+                                 null_sum=bool(null_sum),first_guess=not turns and kind=="auto")
     if local:
         return dict(local=True,reply=reply)
     if hint:

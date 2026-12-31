@@ -359,7 +359,7 @@ function createTutor(config){
     const guide=helpActions(help=>askCase(input.value.trim(),help));
     const send=button("发送",()=>askCase(input.value.trim()),"primary");
     const history=[];
-    let version=0,pending=false,locked=false,trial,full;
+    let version=0,pending=false,locked=false,trial,full,dataChanged=false;
     function updateCase(){
       guide.disabled=pending||locked||!trial;
       send.disabled=guide.disabled||!input.value.trim();
@@ -384,7 +384,7 @@ function createTutor(config){
       const token=version;
       const valid=()=>box.isConnected&&$("modal").open&&token===version&&current.key===key;
       const body={mode:"case",help,key,challenge,sql:trial.sql,changes:trial.sample,
-        message:question,history:history.slice(-8),label:witness.label,
+        message:question,dataChanged,history:history.slice(-8),label:witness.label,
         originalSql:draft,initial:summary(initial),baseline:summary(witness.baseline),
         originalSample:witness.data,attempt:summary(trial.data),full};
       if(new TextEncoder().encode(JSON.stringify(body)).length>64000){
@@ -399,6 +399,7 @@ function createTutor(config){
         if(!response){hint.textContent="已取消提问，可继续运行反例。";return;}
         append("user",helpText(typed,help));
         append("assistant",response.reply,response.local);
+        dataChanged=false;
         if(input.value.trim()===typed) input.value="";
         hint.textContent=response.local?"本轮使用实验室引导。":"";
       }catch(error){if(valid()) hint.textContent=error.message;}
@@ -406,6 +407,7 @@ function createTutor(config){
     }
     function invalidate(){
       version++;
+      dataChanged=history.length>0;
       trial=full=null;
       proof.hidden=true;
       proof.replaceChildren();
